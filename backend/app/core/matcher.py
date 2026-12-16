@@ -10,11 +10,17 @@ GlobalKey = tuple[str, str, str]
 
 def match(entities: list[tuple[str, CollectedEntity]]) -> list[tuple[GlobalKey, GlobalKey, str]]:
     guests: dict[str, GlobalKey] = {}
+    ambiguous: set[str] = set()
     for source, e in entities:
         if e.kind in ("vm", "lxc"):
-            for ip in e.attributes.get("ips") or []:
-                guests[ip] = (source, e.kind, e.external_id)
-            guests[e.name.lower()] = (source, e.kind, e.external_id)
+            key = (source, e.kind, e.external_id)
+            for candidate in [*(e.attributes.get("ips") or []), e.name.lower()]:
+                # An address or name that two guests share proves nothing: skip it.
+                if candidate in guests and guests[candidate] != key:
+                    ambiguous.add(candidate)
+                guests[candidate] = key
+    for candidate in ambiguous:
+        del guests[candidate]
 
     linux_hosts: dict[str, GlobalKey] = {}
     for source, e in entities:
