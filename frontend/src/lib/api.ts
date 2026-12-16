@@ -71,15 +71,3 @@ export const api = {
       body: JSON.stringify({ markdown }),
     }),
 };
-
-export const kindLabel: Record<string, string> = {
-  node: "Proxmox nodes",
-  vm: "VMs",
-  lxc: "LXC containers",
-  docker_host: "Docker hosts",
-  container: "Containers",
-  service: "systemd services",
-  domain: "Domains",
-  compose_project: "Compose projects",
-  linux_host: "Linux hosts",
-};

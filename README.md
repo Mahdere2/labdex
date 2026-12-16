@@ -93,7 +93,7 @@ cd frontend && npm install && npm run dev   # proxies /api to :8000
 
 Tests: `cd backend && uv run pytest`
 
-Code, comments, commits, issues, pull requests and docs are in English. English is also the default UI language and the fallback for translations.
+Code, comments, commits, issues, pull requests and docs are in English. English is also the default UI language and the fallback for translations. The UI can be switched to other languages in the header; see [docs/TRANSLATING.md](docs/TRANSLATING.md) to add or improve one.
 
 ## License
 
