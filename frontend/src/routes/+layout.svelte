@@ -34,11 +34,17 @@
 				>
 			{/each}
 		</nav>
+		<a
+			href="/api/export.zip"
+			download
+			title={t('nav.export_hint')}
+			class="ml-auto rounded-md px-3 py-1.5 text-sm hover:bg-zinc-800">{t('nav.export')}</a
+		>
 		<select
 			aria-label={t('nav.language')}
 			value={i18n.locale}
 			onchange={(e) => setLocale(e.currentTarget.value)}
-			class="ml-auto rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm"
+			class="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm"
 		>
 			{#each languages as lang (lang.code)}
 				<option value={lang.code}>{lang.name}</option>

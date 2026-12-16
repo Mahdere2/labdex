@@ -11,6 +11,7 @@ from sqlmodel import Session
 
 from app.api.routes import router
 from app.config import settings
+from app.core.export import export_after_scan
 from app.core.scan import run_scan
 from app.db import get_engine, init_db
 
@@ -21,6 +22,7 @@ def scheduled_scan() -> None:
     with Session(get_engine()) as session:
         scan = run_scan(session, settings.load_sources())
         log.info("Scan %s finished: %s", scan.id, scan.status)
+        export_after_scan(session, settings.load_export)
 
 
 @asynccontextmanager

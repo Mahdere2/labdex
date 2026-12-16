@@ -10,6 +10,7 @@ from app.collectors import get_collector
 from app.collectors.base import CollectedEntity
 from app.config import SourceConfig
 from app.core.diff import attributes_hash, diff_attributes
+from app.core.masking import mask_url_credentials
 from app.core.matcher import GlobalKey, match
 from app.models import Change, Entity, EntitySnapshot, Relation, Scan, now
 
@@ -38,7 +39,7 @@ def run_scan(session: Session, sources: list[SourceConfig]) -> Scan:
             result = get_collector(source.type).collect(source)
         except Exception as exc:  # one broken source must not stop the scan
             log.exception("Collector %s failed", source.name)
-            scan.errors = [*scan.errors, f"{source.name}: {exc}"]
+            scan.errors = [*scan.errors, mask_url_credentials(f"{source.name}: {exc}")]
             failed_sources.add(source.name)
             continue
         collected += [(source.name, e) for e in result.entities]

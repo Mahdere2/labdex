@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.config import settings
 from app.core.compose import service_blocks
+from app.core.export import build_export, export_after_scan, export_zip
 from app.core.scan import run_scan
 from app.db import get_session
 from app.models import Change, Entity, EntitySnapshot, Note, Relation, Scan, now
@@ -123,7 +124,22 @@ def list_scans(session: SessionDep) -> list[Scan]:
 
 @router.post("/scans")
 def trigger_scan(session: SessionDep) -> Scan:
-    return run_scan(session, settings.load_sources())
+    scan = run_scan(session, settings.load_sources())
+    export_after_scan(session, settings.load_export)
+    return scan
+
+
+@router.get("/export.zip")
+def download_export(session: SessionDep) -> Response:
+    """Markdown pages of the latest scan as a ZIP (issue #8)."""
+    files = build_export(session)
+    if not files:
+        raise HTTPException(404, "No finished scan yet")
+    return Response(
+        export_zip(files),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="labdex-export.zip"'},
+    )
 
 
 @router.get("/changes")
