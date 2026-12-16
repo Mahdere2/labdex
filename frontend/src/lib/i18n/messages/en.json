@@ -1,0 +1,164 @@
+{
+  "nav": {
+    "inventory": "Inventory",
+    "topology": "Topology",
+    "changes": "Changes",
+    "language": "Language"
+  },
+  "inventory": {
+    "title": "Inventory",
+    "search": "Search…",
+    "empty": "No data yet. Start a scan under \"Changes\"."
+  },
+  "changes": {
+    "title": "Changes since the last scan",
+    "scan_now": "Scan now",
+    "scanning": "Scanning…",
+    "scan_failed": "Scan {id} failed",
+    "scan_partial": "Scan {id} partly failed",
+    "last_scan": "Last scan: {date}",
+    "none": "No changes."
+  },
+  "change": {
+    "added": "added",
+    "removed": "removed",
+    "modified": "modified"
+  },
+  "entity": {
+    "details": "Details",
+    "env_unfiltered": "Also contains variables from the image. Set IMAGES=1 on the socket proxy to see only your own.",
+    "compose_definition": "Compose definition",
+    "full_file": "Full file of {name}",
+    "related": "Related",
+    "notes": "Notes",
+    "save": "Save",
+    "saved": "Saved",
+    "history": "History",
+    "history_entry": "Scan {id}: {change} {fields}"
+  },
+  "topology": {
+    "title": "Topology",
+    "route": "Route"
+  },
+  "value": {
+    "yes": "yes",
+    "no": "no"
+  },
+  "origin": {
+    "custom": "custom",
+    "package": "from package"
+  },
+  "ips_source": {
+    "guest_agent": "QEMU guest agent",
+    "lxc_interfaces": "container interfaces",
+    "config": "static, from config"
+  },
+  "section": {
+    "unit": "Unit",
+    "image": "Image",
+    "runtime": "Runtime",
+    "network": "Network",
+    "storage": "Storage",
+    "config": "Configuration",
+    "compose": "Compose"
+  },
+  "field": {
+    "reference": "Image",
+    "digest": "Digest",
+    "created": "Built",
+    "state": "State",
+    "health": "Healthcheck",
+    "started_at": "Started",
+    "restart_policy": "Restart policy",
+    "restart_count": "Restarts",
+    "user": "User",
+    "command": "Command",
+    "entrypoint": "Entrypoint",
+    "privileged": "Privileged",
+    "memory_limit_bytes": "Memory limit",
+    "cpu_limit": "CPU limit",
+    "ports": "Published ports",
+    "exposed_only": "Internal only",
+    "networks": "Networks",
+    "volumes": "Volumes",
+    "binds": "Bind mounts",
+    "env": "Environment variables",
+    "project": "Project",
+    "service": "Service",
+    "file": "Compose file",
+    "working_dir": "Working directory",
+    "depends_on": "Depends on",
+    "address": "Address",
+    "docker_version": "Docker version",
+    "os": "Operating system",
+    "cpus": "CPUs",
+    "memory_bytes": "Memory",
+    "memory_mb": "Memory (MB)",
+    "cores": "Cores",
+    "status": "Status",
+    "vmid": "VMID",
+    "ips": "IP addresses",
+    "ips_source": "IP source",
+    "ips_error": "IP lookup failed",
+    "tls": "TLS",
+    "name": "Name",
+    "source": "Source",
+    "target": "Target in container",
+    "read_only": "Read-only",
+    "files": "Files",
+    "description": "Description",
+    "origin": "Origin",
+    "enabled": "Starts at boot",
+    "restart": "Restart",
+    "exec_start": "ExecStart",
+    "group": "Group",
+    "environment_files": "EnvironmentFile",
+    "kernel": "Kernel",
+    "listening_ports": "Listening ports",
+    "manual_packages": "Manually installed packages",
+    "process": "Process",
+    "port": "Port"
+  },
+  "kind": {
+    "node": "Proxmox nodes",
+    "vm": "VMs",
+    "lxc": "LXC containers",
+    "docker_host": "Docker hosts",
+    "container": "Containers",
+    "service": "systemd services",
+    "domain": "Domains",
+    "compose_project": "Compose projects",
+    "linux_host": "Linux hosts"
+  },
+  "relation": {
+    "runs_on": {
+      "out": "Runs on",
+      "in": "Runs"
+    },
+    "depends_on": {
+      "out": "Needs",
+      "in": "Needed by"
+    },
+    "routes_to": {
+      "out": "Routes to",
+      "in": "Reachable via"
+    },
+    "member_of": {
+      "out": "Part of",
+      "in": "Contains"
+    },
+    "mounts": {
+      "out": "Uses",
+      "in": "Used by"
+    }
+  },
+  "compose_error": {
+    "service_not_found": "This service is not defined in any of the Compose files that were read.",
+    "no_file": "No Compose file is known for this project.",
+    "no_path_map": "This Docker source has no path_map in config.yaml. See the README, section \"Compose files\".",
+    "not_mounted": "No path_map entry matches this path. Check the host path on the left of path_map and the mount in compose.example.yaml.",
+    "not_found": "The file does not exist at the mounted path.",
+    "too_large": "The file is larger than 256 KB.",
+    "invalid_yaml": "The file is not valid YAML. It is not stored because secrets in it could not be masked."
+  }
+}

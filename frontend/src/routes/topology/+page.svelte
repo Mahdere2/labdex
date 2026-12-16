@@ -4,6 +4,7 @@
 	import dagre from '@dagrejs/dagre';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.js';
+	import { t } from '#lib/i18n/index.svelte.js';
 
 	let nodes = $state.raw<Node[]>([]);
 	let edges = $state.raw<Edge[]>([]);
@@ -22,7 +23,7 @@
 	$effect(() => {
 		api.topology().then((all) => {
 			// Compose projects are grouping, not infrastructure: they have their own pages.
-			const t = {
+			const topo = {
 				nodes: all.nodes.filter((n) => n.kind !== 'compose_project'),
 				edges: all.edges.filter((e) => e.type !== 'member_of')
 			};
@@ -30,12 +31,12 @@
 			const g = new dagre.graphlib.Graph();
 			g.setGraph({ rankdir: 'BT', nodesep: 24, ranksep: 64 });
 			g.setDefaultEdgeLabel(() => ({}));
-			for (const n of t.nodes) g.setNode(String(n.id), { width: 170, height: 44 });
+			for (const n of topo.nodes) g.setNode(String(n.id), { width: 170, height: 44 });
 			// Only the hierarchy shapes the layout; dependencies are drawn on top of it.
-			for (const e of t.edges) if (e.type !== 'depends_on') g.setEdge(String(e.from), String(e.to));
+			for (const e of topo.edges) if (e.type !== 'depends_on') g.setEdge(String(e.from), String(e.to));
 			dagre.layout(g);
 
-			nodes = t.nodes.map((n) => {
+			nodes = topo.nodes.map((n) => {
 				const p = g.node(String(n.id));
 				return {
 					id: String(n.id),
@@ -44,18 +45,18 @@
 					style: `border: 2px solid ${colors[n.kind] ?? '#71717a'}; width: 170px; background: #18181b; color: #f4f4f5;`
 				};
 			});
-			edges = t.edges.map((e, i) => ({
+			edges = topo.edges.map((e, i) => ({
 				id: `e${i}`,
 				source: String(e.to),
 				target: String(e.from),
-				label: e.type === 'routes_to' ? 'Route' : undefined,
+				label: e.type === 'routes_to' ? t('topology.route') : undefined,
 				animated: e.type === 'depends_on'
 			}));
 		});
 	});
 </script>
 
-<h1 class="mb-4 text-2xl font-semibold">Topology</h1>
+<h1 class="mb-4 text-2xl font-semibold">{t('topology.title')}</h1>
 <div class="h-[75vh] overflow-hidden rounded-lg border border-zinc-800">
 	<SvelteFlow
 		bind:nodes

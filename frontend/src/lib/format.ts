@@ -1,72 +1,16 @@
 /** Labels and formatting for entity attributes. Unknown keys fall back to the raw key. */
 
-export const sectionLabel: Record<string, string> = {
-  unit: "Unit",
-  image: "Image",
-  runtime: "Runtime",
-  network: "Network",
-  storage: "Storage",
-  config: "Configuration",
-  compose: "Compose",
-};
+import { has, i18n, t } from "./i18n/index.svelte.js";
 
-export const fieldLabel: Record<string, string> = {
-  reference: "Image",
-  digest: "Digest",
-  created: "Built",
-  state: "State",
-  health: "Healthcheck",
-  started_at: "Started",
-  restart_policy: "Restart policy",
-  restart_count: "Restarts",
-  user: "User",
-  command: "Command",
-  entrypoint: "Entrypoint",
-  privileged: "Privileged",
-  memory_limit_bytes: "Memory limit",
-  cpu_limit: "CPU limit",
-  ports: "Published ports",
-  exposed_only: "Internal only",
-  networks: "Networks",
-  volumes: "Volumes",
-  binds: "Bind mounts",
-  env: "Environment variables",
-  project: "Project",
-  service: "Service",
-  file: "Compose file",
-  working_dir: "Working directory",
-  depends_on: "Depends on",
-  address: "Address",
-  docker_version: "Docker version",
-  os: "Operating system",
-  cpus: "CPUs",
-  memory_bytes: "Memory",
-  memory_mb: "Memory (MB)",
-  cores: "Cores",
-  status: "Status",
-  vmid: "VMID",
-  ips: "IP addresses",
-  ips_source: "IP source",
-  ips_error: "IP lookup failed",
-  tls: "TLS",
-  name: "Name",
-  source: "Source",
-  target: "Target in container",
-  read_only: "Read-only",
-  files: "Files",
-  description: "Description",
-  origin: "Origin",
-  enabled: "Starts at boot",
-  restart: "Restart",
-  exec_start: "ExecStart",
-  group: "Group",
-  environment_files: "EnvironmentFile",
-  kernel: "Kernel",
-  listening_ports: "Listening ports",
-  manual_packages: "Manually installed packages",
-  process: "Process",
-  port: "Port",
-};
+export const sectionLabel = (key: string) =>
+  has(`section.${key}`) ? t(`section.${key}`) : t("entity.details");
+
+/** Nested attribute objects with a known section name are shown as their own block. */
+export const isSection = (key: string) => has(`section.${key}`);
+
+export const fieldLabel = (key: string) => (has(`field.${key}`) ? t(`field.${key}`) : key);
+
+export const kindLabel = (kind: string) => (has(`kind.${kind}`) ? t(`kind.${kind}`) : kind);
 
 export function isEmpty(v: unknown): boolean {
   if (v === null || v === undefined || v === "") return true;
@@ -87,20 +31,13 @@ function bytes(n: number): string {
 
 function date(s: string): string {
   const d = new Date(s);
-  return isNaN(d.getTime()) ? s : d.toLocaleString();
+  return isNaN(d.getTime()) ? s : d.toLocaleString(i18n.locale);
 }
 
 export function formatValue(key: string, v: unknown): string {
-  if (key === "origin") return v === "custom" ? "custom" : "from package";
-  if (key === "ips_source")
-    return (
-      {
-        guest_agent: "QEMU guest agent",
-        lxc_interfaces: "container interfaces",
-        config: "static, from config",
-      }[String(v)] ?? String(v)
-    );
-  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (key === "origin") return t(v === "custom" ? "origin.custom" : "origin.package");
+  if (key === "ips_source" && has(`ips_source.${v}`)) return t(`ips_source.${v}`);
+  if (typeof v === "boolean") return t(v ? "value.yes" : "value.no");
   if (typeof v === "number" && key.endsWith("_bytes")) return bytes(v);
   if (typeof v === "string" && /(_at|created)$/.test(key)) return date(v);
   if (Array.isArray(v) && v.every((x) => typeof x !== "object"))
@@ -109,29 +46,10 @@ export function formatValue(key: string, v: unknown): string {
   return String(v);
 }
 
-export const composeError: Record<string, string> = {
-  service_not_found:
-    "This service is not defined in any of the Compose files that were read.",
-  no_file: "No Compose file is known for this project.",
-  no_path_map:
-    'This Docker source has no path_map in config.yaml. See the README, section "Compose files".',
-  not_mounted:
-    "No path_map entry matches this path. Check the host path on the left of path_map and the mount in compose.example.yaml.",
-  not_found: "The file does not exist at the mounted path.",
-  too_large: "The file is larger than 256 KB.",
-  invalid_yaml:
-    "The file is not valid YAML. It is not stored because secrets in it could not be masked.",
-};
+export const composeError = (code: string) =>
+  has(`compose_error.${code}`) ? t(`compose_error.${code}`) : code;
 
 /** How a relation reads from the point of view of the entity being shown. */
 export function relationLabel(type: string, direction: "in" | "out"): string {
-  const labels: Record<string, [string, string]> = {
-    runs_on: ["Runs on", "Runs"],
-    depends_on: ["Needs", "Needed by"],
-    routes_to: ["Routes to", "Reachable via"],
-    member_of: ["Part of", "Contains"],
-    mounts: ["Uses", "Used by"],
-  };
-  const pair = labels[type];
-  return pair ? pair[direction === "out" ? 0 : 1] : type;
+  return has(`relation.${type}.${direction}`) ? t(`relation.${type}.${direction}`) : type;
 }
