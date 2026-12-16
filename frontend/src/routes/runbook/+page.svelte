@@ -147,7 +147,7 @@
 					<h2 class={heading}>{t('runbook.routes')}</h2>
 					<ul class="space-y-1 font-mono text-xs">
 						{#each book.routes as r (r.domain)}
-							<li>{r.domain} → {r.target} <span class="text-zinc-500">{r.upstreams.join(', ')}</span></li>
+							<li>{r.domain} → {r.target} <span class="text-zinc-400">{r.upstreams.join(', ')}</span></li>
 						{/each}
 					</ul>
 				</section>
@@ -160,15 +160,17 @@
 				<ul class="space-y-2 text-sm">
 					{#each book.tasks as task (task.key)}
 						<li class="flex items-start gap-2">
-							<input
-								type="checkbox"
-								checked={task.done}
-								onchange={() => toggle(task)}
-								class="mt-1"
-							/>
-							<span class="flex-1" class:text-zinc-500={task.done} class:line-through={task.done}
-								>{taskText(task)}</span
-							>
+							<label class="flex flex-1 items-start gap-2">
+								<input
+									type="checkbox"
+									checked={task.done}
+									onchange={() => toggle(task)}
+									class="mt-1"
+								/>
+								<span class:text-zinc-500={task.done} class:line-through={task.done}
+									>{taskText(task)}</span
+								>
+							</label>
 							{#if task.custom}
 								<button
 									onclick={() => remove(task)}
@@ -181,6 +183,7 @@
 				<form onsubmit={add} class="mt-4 flex gap-2">
 					<input
 						bind:value={newTask}
+						aria-label={t('runbook.add_task')}
 						placeholder={t('runbook.task_placeholder')}
 						class="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm"
 					/>
