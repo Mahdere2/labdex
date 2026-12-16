@@ -3,7 +3,9 @@
     "inventory": "Inventar",
     "topology": "Topologie",
     "changes": "Änderungen",
-    "language": "Sprache"
+    "language": "Sprache",
+    "export": "Export",
+    "export_hint": "Dokumentation als Markdown herunterladen (ZIP)"
   },
   "inventory": {
     "title": "Inventar",

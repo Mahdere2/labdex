@@ -38,3 +38,11 @@ sources:
   #   type: caddy
   #   options:
   #     url: http://10.0.10.21:2019 # admin API, keep it on a private network
+
+# Optional: write the documentation as Markdown after every scan.
+# export:
+#   dir: /data/docs               # a Git working copy if you want commits (see README)
+#   git:
+#     commit: true
+#     push: true                  # uses the working copy's remote and SSH key
+#     message: Update homelab documentation

@@ -1,0 +1,299 @@
+"""Markdown export of the latest scan: one page per entity plus an overview with a Mermaid
+topology. Plain relative links, so the folder works on GitHub, in Gitea and as an Obsidian vault.
+
+Attributes are already masked at collection time (see app.core.masking), so the export never
+contains more than the UI shows. Notes are included as written.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+import re
+import subprocess
+import zipfile
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from sqlmodel import Session, select
+
+from app.config import ExportConfig
+from app.models import Entity, EntitySnapshot, Note, Relation, Scan
+
+log = logging.getLogger("labdex.export")
+
+KIND_TITLES = {
+    "node": "Proxmox nodes",
+    "vm": "Virtual machines",
+    "lxc": "LXC containers",
+    "docker_host": "Docker hosts",
+    "linux_host": "Linux hosts",
+    "container": "Containers",
+    "compose_project": "Compose projects",
+    "service": "Services",
+    "domain": "Domains",
+}
+RELATION_TEXT = {
+    "runs_on": "runs on",
+    "routes_to": "routes to",
+    "depends_on": "depends on",
+    "member_of": "member of",
+}
+MANIFEST = ".labdex-export"
+
+
+def _slug(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9._-]+", "-", value.lower()).strip("-.")
+    return slug or "item"
+
+
+def _cell(value: Any) -> str:
+    """One table cell: scalars as text, small structures inline, pipes and newlines escaped."""
+    if value is None or value == "" or value == []:
+        text = "–"
+    elif isinstance(value, bool):
+        text = "yes" if value else "no"
+    elif isinstance(value, list) and all(not isinstance(v, (dict, list)) for v in value):
+        text = ", ".join(str(v) for v in value)
+    elif isinstance(value, (dict, list)):
+        text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    else:
+        text = str(value)
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
+def _fence(content: str, lang: str = "") -> str:
+    ticks = "```"
+    while ticks in content:
+        ticks += "`"
+    return f"{ticks}{lang}\n{content.rstrip()}\n{ticks}"
+
+
+def _lang(path: str) -> str:
+    suffix = PurePosixPath(path).suffix.lower()
+    return {".yaml": "yaml", ".yml": "yaml", ".service": "ini", ".timer": "ini"}.get(suffix, "")
+
+
+def _table(rows: list[dict[str, Any]]) -> str:
+    keys = list(dict.fromkeys(k for row in rows for k in row))
+    lines = ["| " + " | ".join(keys) + " |", "|" + "---|" * len(keys)]
+    lines += ["| " + " | ".join(_cell(row.get(k)) for k in keys) + " |" for row in rows]
+    return "\n".join(lines)
+
+
+def _section(name: str, value: Any) -> str:
+    """One attribute section as Markdown: key/value table, list table or file blocks."""
+    title = f"## {name.replace('_', ' ').capitalize()}\n\n"
+    if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
+        if all("content" in v for v in value):  # Compose files, unit files
+            blocks = []
+            for f in value:
+                head = f"**`{f.get('path', '')}`**"
+                body = (
+                    f"> {f['error']}"
+                    if f.get("error")
+                    else _fence(f.get("content") or "", _lang(f.get("path", "")))
+                )
+                blocks.append(f"{head}\n\n{body}")
+            return title + "\n\n".join(blocks)
+        return title + _table(value)
+    if isinstance(value, dict):
+        nested = {
+            k: v
+            for k, v in value.items()
+            if isinstance(v, list) and v and all(isinstance(i, dict) for i in v)
+        }
+        rows = "\n".join(f"| {k} | {_cell(v)} |" for k, v in value.items() if k not in nested)
+        parts = [f"| Key | Value |\n|---|---|\n{rows}"] if rows else []
+        parts += [f"**{k}**\n\n{_table(v)}" for k, v in nested.items()]
+        return title + "\n\n".join(parts)
+    return title + _cell(value)
+
+
+def _mermaid_label(text: str) -> str:
+    return text.replace('"', "#quot;")
+
+
+def build_export(session: Session) -> dict[str, str]:
+    """Relative path -> Markdown for the latest finished scan; empty if there is none."""
+    scan = session.exec(
+        select(Scan).where(Scan.status != "running").order_by(Scan.id.desc())
+    ).first()
+    if scan is None:
+        return {}
+    entities = session.exec(
+        select(Entity).where(Entity.last_seen_scan == scan.id).order_by(Entity.kind, Entity.name)
+    ).all()
+    by_id = {e.id: e for e in entities}
+    attributes = {
+        s.entity_id: s.attributes
+        for s in session.exec(select(EntitySnapshot).where(EntitySnapshot.scan_id == scan.id))
+    }
+    notes = {n.entity_id: n.markdown for n in session.exec(select(Note)) if n.markdown.strip()}
+    relations = [
+        r
+        for r in session.exec(select(Relation).where(Relation.scan_id == scan.id))
+        if r.from_id in by_id and r.to_id in by_id
+    ]
+
+    # Stable, unique file names per kind: name, plus the source if two share it.
+    paths: dict[int, str] = {}
+    taken: set[str] = set()
+    for e in entities:
+        path = f"{e.kind}/{_slug(e.name)}.md"
+        if path in taken:
+            path = f"{e.kind}/{_slug(e.name)}-{_slug(e.source)}-{e.id}.md"
+        taken.add(path)
+        paths[e.id] = path
+
+    outgoing: dict[int, list[Relation]] = defaultdict(list)
+    incoming: dict[int, list[Relation]] = defaultdict(list)
+    for r in relations:
+        outgoing[r.from_id].append(r)
+        incoming[r.to_id].append(r)
+
+    def link(entity_id: int, from_path: str) -> str:
+        depth = from_path.count("/")
+        return f"[{by_id[entity_id].name}]({'../' * depth}{paths[entity_id]})"
+
+    stamp = (scan.finished_at or scan.started_at).replace(microsecond=0)
+    footer = f"\n\n---\n_Generated by Labdex from scan {scan.id} ({_iso(stamp)}). Edits here are overwritten; write notes in Labdex._\n"
+
+    files: dict[str, str] = {}
+    for e in entities:
+        path = paths[e.id]
+        lines = [
+            f"# {e.name}",
+            "",
+            f"**Kind:** `{e.kind}` · **Source:** {e.source} · **ID:** `{e.external_id}`",
+        ]
+        rel_lines = [
+            f"- {RELATION_TEXT.get(r.type, r.type)} {link(r.to_id, path)}" for r in outgoing[e.id]
+        ]
+        rel_lines += [
+            f"- {link(r.from_id, path)} {RELATION_TEXT.get(r.type, r.type)} this"
+            for r in incoming[e.id]
+        ]
+        if rel_lines:
+            lines += ["", "## Relations", "", *sorted(rel_lines)]
+        if e.id in notes:
+            lines += ["", "## Notes", "", notes[e.id].strip()]
+        for key, value in (attributes.get(e.id) or {}).items():
+            lines += ["", _section(key, value)]
+        files[path] = "\n".join(lines) + footer
+
+    files["README.md"] = _overview(scan, entities, relations, paths, stamp) + footer
+    return files
+
+
+def _iso(value: datetime) -> str:
+    return value.isoformat().replace("+00:00", "Z")
+
+
+def _overview(scan, entities, relations, paths, stamp) -> str:
+    groups: dict[str, list[Entity]] = defaultdict(list)
+    for e in entities:
+        groups[e.kind].append(e)
+    lines = [
+        "# Homelab documentation",
+        "",
+        f"Scan {scan.id} · {_iso(stamp)} · status **{scan.status}** · {len(entities)} items",
+    ]
+    if scan.errors:
+        lines += ["", "> [!WARNING]", "> Some sources failed in this scan:"]
+        lines += [f"> - {err}" for err in scan.errors]
+    lines += ["", "## Topology", "", "```mermaid", "flowchart LR"]
+    for e in entities:
+        lines.append(f'  n{e.id}["{_mermaid_label(e.name)}<br/><small>{e.kind}</small>"]')
+    for r in relations:
+        lines.append(f"  n{r.from_id} -->|{RELATION_TEXT.get(r.type, r.type)}| n{r.to_id}")
+    lines.append("```")
+    for kind in sorted(
+        groups, key=lambda k: list(KIND_TITLES).index(k) if k in KIND_TITLES else 99
+    ):
+        lines += ["", f"## {KIND_TITLES.get(kind, kind)}", ""]
+        lines += [f"- [{e.name}]({paths[e.id]})" for e in groups[kind]]
+    return "\n".join(lines)
+
+
+def export_zip(files: dict[str, str]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        for path, content in sorted(files.items()):
+            zf.writestr(f"labdex/{path}", content)
+    return buffer.getvalue()
+
+
+def write_export(files: dict[str, str], target: Path) -> None:
+    """Write the files into `target`; remove files from the previous export that are gone.
+    Only files listed in the manifest are ever deleted, so other files in the folder stay."""
+    target.mkdir(parents=True, exist_ok=True)
+    manifest = target / MANIFEST
+    previous = set(manifest.read_text().split("\n")) if manifest.exists() else set()
+    for stale in previous - set(files) - {""}:
+        path = (target / stale).resolve()
+        if path.is_relative_to(target.resolve()) and path.is_file():
+            path.unlink()
+    for rel, content in files.items():
+        path = target / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    manifest.write_text("\n".join(sorted(files)) + "\n")
+
+
+def git_publish(target: Path, message: str, push: bool) -> str:
+    """Commit the export in an existing Git working copy and optionally push it.
+    Returns 'unchanged', 'committed' or 'pushed'. Credentials come from the working copy's
+    own setup (SSH key or credential helper), never from Labdex."""
+
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["git", "-C", str(target), *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    if git("rev-parse", "--is-inside-work-tree").returncode != 0:
+        raise RuntimeError(
+            f"{target} is not a Git working copy; run 'git clone' or 'git init' there first"
+        )
+    git("add", "-A")
+    if git("diff", "--cached", "--quiet").returncode == 0:
+        return "unchanged"
+    # The working copy's own identity wins; Labdex only fills in when none is configured.
+    identity = (
+        []
+        if git("config", "user.email").stdout.strip()
+        else ["-c", "user.name=Labdex", "-c", "user.email=labdex@localhost"]
+    )
+    commit = git(*identity, "commit", "-q", "-m", message)
+    if commit.returncode != 0:
+        raise RuntimeError(f"git commit failed: {commit.stderr.strip()}")
+    if not push:
+        return "committed"
+    pushed = git("push", "-q")
+    if pushed.returncode != 0:
+        raise RuntimeError(f"git push failed: {pushed.stderr.strip()}")
+    return "pushed"
+
+
+def export_after_scan(session: Session, config: ExportConfig | None) -> None:
+    """Called after every scan when `export.dir` is configured. Failures are logged, never
+    raised: a broken Git remote must not break scanning."""
+    if config is None or config.dir is None:
+        return
+    try:
+        files = build_export(session)
+        if not files:
+            return
+        write_export(files, config.dir)
+        if config.git.commit:
+            result = git_publish(config.dir, config.git.message, config.git.push)
+            log.info("Export to %s: %s", config.dir, result)
+    except Exception:
+        log.exception("Export to %s failed", config.dir)
