@@ -1,4 +1,5 @@
 import io
+import os
 import subprocess
 import zipfile
 
@@ -50,28 +51,82 @@ def test_write_export_removes_only_stale_generated_files(tmp_path):
     assert (tmp_path / "README.md").read_text() == "b"
 
 
-def test_git_publish_commits_and_pushes(tmp_path):
+def _git(*args, cwd):
+    env = {k: v for k, v in os.environ.items() if k != "GIT_DIR"}
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True, env=env
+    ).stdout
+
+
+def test_write_export_refuses_foreign_files_and_symlinks(tmp_path):
+    import pytest
+
+    (tmp_path / "README.md").write_text("mine")
+    with pytest.raises(RuntimeError, match="did not write"):
+        write_export({"README.md": "generated"}, tmp_path)
+    assert (tmp_path / "README.md").read_text() == "mine"
+
+    out = tmp_path / "out"
+    write_export({"README.md": "a", "host/old.md": "x"}, out)
+    (out / "own.md").write_text("mine")
+    (out / "host/old.md").unlink()
+    (out / "host/old.md").symlink_to(out / "own.md")
+    write_export({"README.md": "b"}, out)  # removes the stale link, not its target
+    assert (out / "own.md").read_text() == "mine"
+    assert not (out / "host/old.md").is_symlink()
+
+
+def test_git_publish_commits_and_pushes_only_the_export(tmp_path, monkeypatch):
     remote, work = tmp_path / "remote.git", tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     subprocess.run(["git", "clone", "-q", str(remote), str(work)], check=True, capture_output=True)
+    _git("config", "user.email", "me@example.com", cwd=work)
+    _git("config", "user.name", "Me", cwd=work)
+    docs = work / "docs"
+    # Unrelated work in the same repository: one staged, one not.
+    (work / "notes.txt").write_text("draft")
+    (work / "staged.txt").write_text("staged")
+    _git("add", "staged.txt", cwd=work)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere"))  # must be ignored
 
-    write_export({"README.md": "hello"}, work)
-    assert git_publish(work, "Update docs", push=False) == "committed"
-    assert git_publish(work, "Update docs", push=False) == "unchanged"
-    write_export({"README.md": "hello again"}, work)
-    subprocess.run(["git", "-C", str(work), "push", "-q", "-u", "origin", "HEAD"], check=True)
-    assert git_publish(work, "Update docs", push=True) == "pushed"
-    log = subprocess.run(
-        ["git", "-C", str(remote), "log", "--format=%an %s"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    assert log.count("Update docs") == 2
+    touched = write_export({"README.md": "hello", "host/a.md": "a"}, docs)
+    assert git_publish(docs, touched, "Update docs", push=False) == "committed"
+    committed = _git("show", "--name-only", "--format=", "HEAD", cwd=work).split()
+    assert sorted(committed) == ["docs/.labdex-export", "docs/README.md", "docs/host/a.md"]
+    assert "staged.txt" in _git("diff", "--cached", "--name-only", cwd=work)
+
+    touched = write_export({"README.md": "hello"}, docs)  # no change in README, a.md removed
+    touched_again = write_export({"README.md": "hello"}, docs)
+    assert git_publish(docs, touched, "Update docs", push=False) == "committed"
+    assert git_publish(docs, touched_again, "Update docs", push=False) == "unchanged"
+
+    _git("push", "-q", "-u", "origin", "HEAD", cwd=work)
+    touched = write_export({"README.md": "hello again"}, docs)
+    assert git_publish(docs, touched, "Update docs", push=True) == "pushed"
+    log = _git("log", "--format=%s", cwd=remote)
+    assert log.count("Update docs") == 3
+
+
+def test_git_publish_reports_a_locked_index(tmp_path):
+    import pytest
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    touched = write_export({"README.md": "x"}, tmp_path / "docs")
+    (tmp_path / ".git" / "index.lock").write_text("")
+    with pytest.raises(RuntimeError, match="git add failed"):
+        git_publish(tmp_path / "docs", touched, "x", push=False)
 
 
 def test_git_publish_requires_working_copy(tmp_path):
     import pytest
 
     with pytest.raises(RuntimeError, match="not a Git working copy"):
-        git_publish(tmp_path, "x", push=False)
+        git_publish(tmp_path, ["README.md"], "x", push=False)
+
+
+def test_scan_errors_hide_url_credentials():
+    from app.core.masking import mask_url_credentials
+
+    text = "caddy: 401 Client Error for url: https://admin:s3cret@caddy:2019/config/"
+    assert "s3cret" not in mask_url_credentials(text)
+    assert "https://********@caddy:2019/config/" in mask_url_credentials(text)

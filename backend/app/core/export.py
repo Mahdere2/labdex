@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 import re
 import subprocess
 import threading
@@ -126,8 +127,11 @@ def build_export(session: Session) -> dict[str, str]:
     ).first()
     if scan is None:
         return {}
+    # Membership comes from the scan's snapshots: `last_seen_scan` can already point to a
+    # scan that finished later.
+    in_scan = select(EntitySnapshot.entity_id).where(EntitySnapshot.scan_id == scan.id)
     entities = session.exec(
-        select(Entity).where(Entity.last_seen_scan == scan.id).order_by(Entity.kind, Entity.name)
+        select(Entity).where(Entity.id.in_(in_scan)).order_by(Entity.kind, Entity.name)
     ).all()
     by_id = {e.id: e for e in entities}
     attributes = {
@@ -146,8 +150,10 @@ def build_export(session: Session) -> dict[str, str]:
     taken: set[str] = set()
     for e in entities:
         path = f"{e.kind}/{_slug(e.name)}.md"
-        if path in taken:
-            path = f"{e.kind}/{_slug(e.name)}-{_slug(e.source)}-{e.id}.md"
+        n = 0
+        while path in taken:  # a name can repeat across sources; ids keep them apart
+            n += 1
+            path = f"{e.kind}/{_slug(e.name)}-{_slug(e.source)}-{e.id}{'-' + str(n) if n > 1 else ''}.md"
         taken.add(path)
         paths[e.id] = path
 
@@ -309,58 +315,122 @@ def export_zip(files: dict[str, str]) -> bytes:
     return buffer.getvalue()
 
 
-def write_export(files: dict[str, str], target: Path) -> None:
-    """Write the files into `target`; remove files from the previous export that are gone.
-    Only files listed in the manifest are ever deleted, so other files in the folder stay."""
+def write_export(files: dict[str, str], target: Path) -> list[str]:
+    """Write the files into `target` and remove files of the previous export that are gone.
+
+    Labdex only touches files it wrote itself (listed in the manifest): an existing file it
+    does not own stops the export, and symlinks are never followed. Returns every path that
+    was written or removed, relative to `target`."""
     target.mkdir(parents=True, exist_ok=True)
+    root = target.resolve()
     manifest = target / MANIFEST
-    previous = set(manifest.read_text().split("\n")) if manifest.exists() else set()
-    for stale in previous - set(files) - {""}:
-        path = (target / stale).resolve()
-        if path.is_relative_to(target.resolve()) and path.is_file():
-            path.unlink()
-    for rel, content in files.items():
+    previous = (
+        {p for p in manifest.read_text(encoding="utf-8").split("\n") if p}
+        if manifest.is_file() and not manifest.is_symlink()
+        else set()
+    )
+
+    def inside(rel: str) -> Path:
         path = target / rel
+        # Check the folder, not the leaf: a symlinked leaf must not redirect to its target.
+        if not path.parent.resolve().is_relative_to(root) or ".." in Path(rel).parts:
+            raise RuntimeError(f"{rel} lies outside the export folder")
+        return path
+
+    foreign = [
+        rel
+        for rel in sorted(files)
+        if rel not in previous and (inside(rel).exists() or inside(rel).is_symlink())
+    ]
+    if foreign:
+        raise RuntimeError(
+            f"{target} already contains files Labdex did not write ({', '.join(foreign[:5])}); "
+            "use an empty folder or a subfolder for the export"
+        )
+
+    touched: list[str] = []
+    for stale in sorted(previous - set(files)):
+        path = inside(stale)
+        if path.is_symlink() or path.is_file():
+            path.unlink()  # removes the link itself, never what it points to
+            touched.append(stale)
+    for rel, content in files.items():
+        path = inside(rel)
         path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_symlink():
+            path.unlink()
         path.write_text(content, encoding="utf-8")
-    manifest.write_text("\n".join(sorted(files)) + "\n")
+        touched.append(rel)
+    if manifest.is_symlink():
+        manifest.unlink()
+    manifest.write_text("\n".join(sorted(files)) + "\n", encoding="utf-8")
+    return [*touched, MANIFEST]
 
 
-def git_publish(target: Path, message: str, push: bool) -> str:
+# Variables that would point git at another repository than the export folder.
+_GIT_LOCATION_VARS = {
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+}
+
+
+def git_publish(target: Path, paths: list[str], message: str, push: bool) -> str:
     """Commit the export in an existing Git working copy and optionally push it.
-    Returns 'unchanged', 'committed' or 'pushed'. Credentials come from the working copy's
-    own setup (SSH key or credential helper), never from Labdex."""
+
+    Only `paths` (what `write_export` touched) are staged and committed; other changes in the
+    working copy, staged or not, stay out of the commit. Returns 'unchanged', 'committed' or
+    'pushed'. Credentials come from the working copy's own setup (SSH key or credential
+    helper), never from Labdex."""
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_LOCATION_VARS}
 
     def git(*args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["git", "-C", str(target), *args],
+            ["git", "--literal-pathspecs", "-C", str(target), *args],
             check=False,
             capture_output=True,
             text=True,
             timeout=120,
+            env=env,
         )
+
+    def run(*args: str) -> subprocess.CompletedProcess:
+        result = git(*args)
+        if result.returncode != 0:
+            raise RuntimeError(f"git {args[0]} failed: {result.stderr.strip()}")
+        return result
 
     if git("rev-parse", "--is-inside-work-tree").returncode != 0:
         raise RuntimeError(
             f"{target} is not a Git working copy; run 'git clone' or 'git init' there first"
         )
-    git("add", "-A")
-    if git("diff", "--cached", "--quiet").returncode == 0:
+    # A removed file that Git never tracked has nothing to commit and would break the pathspec.
+    tracked = set(run("ls-files", "-z", "--", *paths).stdout.split("\0"))
+    paths = [p for p in paths if (target / p).exists() or p in tracked]
+    if not paths:
         return "unchanged"
+    run("add", "-A", "--", *paths)
+    diff = git("diff", "--cached", "--quiet", "--", *paths)
+    if diff.returncode == 0:
+        return "unchanged"
+    if diff.returncode != 1:
+        raise RuntimeError(f"git diff failed: {diff.stderr.strip()}")
     # The working copy's own identity wins; Labdex only fills in when none is configured.
     identity = (
         []
         if git("config", "user.email").stdout.strip()
         else ["-c", "user.name=Labdex", "-c", "user.email=labdex@localhost"]
     )
-    commit = git(*identity, "commit", "-q", "-m", message)
-    if commit.returncode != 0:
-        raise RuntimeError(f"git commit failed: {commit.stderr.strip()}")
+    run(*identity, "commit", "-q", "-m", message, "--", *paths)
     if not push:
         return "committed"
-    pushed = git("push", "-q")
-    if pushed.returncode != 0:
-        raise RuntimeError(f"git push failed: {pushed.stderr.strip()}")
+    run("push", "-q")
     return "pushed"
 
 
@@ -383,9 +453,9 @@ def _export(session: Session, config: ExportConfig) -> None:
         files = build_export(session)
         if not files:
             return
-        write_export(files, config.dir)
+        touched = write_export(files, config.dir)
         if config.git.commit:
-            result = git_publish(config.dir, config.git.message, config.git.push)
+            result = git_publish(config.dir, touched, config.git.message, config.git.push)
             log.info("Export to %s: %s", config.dir, result)
     except Exception:
         log.exception("Export to %s failed", config.dir)
