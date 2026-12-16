@@ -16,6 +16,7 @@ import subprocess
 import threading
 import zipfile
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -315,7 +316,7 @@ def export_zip(files: dict[str, str]) -> bytes:
     return buffer.getvalue()
 
 
-def write_export(files: dict[str, str], target: Path) -> list[str]:
+def write_export(files: dict[str, str], target: Path, remove_stale: bool = True) -> list[str]:
     """Write the files into `target` and remove files of the previous export that are gone.
 
     Labdex only touches files it wrote itself (listed in the manifest): an existing file it
@@ -349,7 +350,8 @@ def write_export(files: dict[str, str], target: Path) -> list[str]:
         )
 
     touched: list[str] = []
-    for stale in sorted(previous - set(files)):
+    kept = sorted(previous - set(files)) if not remove_stale else []
+    for stale in sorted(previous - set(files)) if remove_stale else []:
         path = inside(stale)
         if path.is_symlink() or path.is_file():
             path.unlink()  # removes the link itself, never what it points to
@@ -363,7 +365,8 @@ def write_export(files: dict[str, str], target: Path) -> list[str]:
         touched.append(rel)
     if manifest.is_symlink():
         manifest.unlink()
-    manifest.write_text("\n".join(sorted(files)) + "\n", encoding="utf-8")
+    # Kept pages stay owned by Labdex, so a later complete scan can still retire them.
+    manifest.write_text("\n".join(sorted({*files, *kept})) + "\n", encoding="utf-8")
     return [*touched, MANIFEST]
 
 
@@ -413,11 +416,12 @@ def git_publish(target: Path, paths: list[str], message: str, push: bool) -> str
     # A removed file that Git never tracked has nothing to commit and would break the pathspec.
     tracked = set(run("ls-files", "-z", "--", *paths).stdout.split("\0"))
     paths = [p for p in paths if (target / p).exists() or p in tracked]
-    if not paths:
-        return "unchanged"
     run("add", "-A", "--", *paths)
     diff = git("diff", "--cached", "--quiet", "--", *paths)
     if diff.returncode == 0:
+        if push:
+            # An earlier push may have failed after its commit; deliver it now.
+            run("push", "-q")
         return "unchanged"
     if diff.returncode != 1:
         raise RuntimeError(f"git diff failed: {diff.stderr.strip()}")
@@ -434,9 +438,14 @@ def git_publish(target: Path, paths: list[str], message: str, push: bool) -> str
     return "pushed"
 
 
-def export_after_scan(session: Session, config: ExportConfig | None) -> None:
-    """Called after every scan when `export.dir` is configured. Failures are logged, never
-    raised: a broken Git remote must not break scanning."""
+def export_after_scan(session: Session, load_config: Callable[[], ExportConfig | None]) -> None:
+    """Called after every scan. Failures, including a broken `export:` section in the config,
+    are logged and never raised: the scan has already been saved and must stay usable."""
+    try:
+        config = load_config()
+    except Exception:
+        log.exception("Could not read the export settings")
+        return
     if config is None or config.dir is None:
         return
     # Manual and scheduled scans run in different threads; one export at a time keeps the
@@ -450,10 +459,15 @@ _export_lock = threading.Lock()
 
 def _export(session: Session, config: ExportConfig) -> None:
     try:
+        scan = session.exec(
+            select(Scan).where(Scan.status != "running").order_by(Scan.id.desc())
+        ).first()
+        if scan is None or scan.status == "failed":
+            return  # nothing was observed; keep the published documentation as it is
         files = build_export(session)
-        if not files:
-            return
-        touched = write_export(files, config.dir)
+        # After a partial scan, pages of sources that failed are kept rather than retired:
+        # not seeing something is not the same as it being gone.
+        touched = write_export(files, config.dir, remove_stale=scan.status == "ok")
         if config.git.commit:
             result = git_publish(config.dir, touched, config.git.message, config.git.push)
             log.info("Export to %s: %s", config.dir, result)

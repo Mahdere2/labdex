@@ -126,7 +126,7 @@ def list_scans(session: SessionDep) -> list[Scan]:
 @router.post("/scans")
 def trigger_scan(session: SessionDep) -> Scan:
     scan = run_scan(session, settings.load_sources())
-    export_after_scan(session, settings.load_export())
+    export_after_scan(session, settings.load_export)
     return scan
 
 
