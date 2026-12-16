@@ -145,6 +145,16 @@ def container_entity(attrs: dict[str, Any], image: dict[str, Any] | None = None)
                 "ports": sorted(ports),
                 "exposed_only": exposed_only,
                 "networks": sorted((attrs.get("NetworkSettings") or {}).get("Networks") or {}),
+                # Bridge IPs; reverse proxies on the same network often point at these.
+                "ips": sorted(
+                    {
+                        n.get("IPAddress")
+                        for n in (
+                            (attrs.get("NetworkSettings") or {}).get("Networks") or {}
+                        ).values()
+                        if n and n.get("IPAddress")
+                    }
+                ),
             },
             "storage": {"volumes": volumes, "binds": binds},
             "config": {

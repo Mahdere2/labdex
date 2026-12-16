@@ -3,6 +3,7 @@
 	import '@xyflow/svelte/dist/style.css';
 	import dagre from '@dagrejs/dagre';
 	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import { api } from '#lib/api.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 
@@ -49,9 +50,18 @@
 				id: `e${i}`,
 				source: String(e.to),
 				target: String(e.from),
-				label: e.type === 'routes_to' ? t('topology.route') : undefined,
+				label: e.type === 'routes_to' ? untrack(() => t('topology.route')) : undefined,
+				data: { route: e.type === 'routes_to' },
 				animated: e.type === 'depends_on'
 			}));
+		});
+	});
+
+	// Keep the "Route" labels in the chosen language when it changes on this page.
+	$effect(() => {
+		const label = t('topology.route');
+		untrack(() => {
+			edges = edges.map((e) => (e.data?.route ? { ...e, label } : e));
 		});
 	});
 </script>

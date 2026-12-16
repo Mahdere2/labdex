@@ -3,9 +3,19 @@ from app.collectors.demo import DemoCollector
 from app.collectors.docker import DockerCollector
 from app.collectors.linux import LinuxCollector
 from app.collectors.proxmox import ProxmoxCollector
+from app.collectors.proxy import CaddyCollector, NpmCollector, TraefikCollector
 
 REGISTRY: dict[str, type[Collector]] = {
-    c.type: c for c in (DemoCollector, DockerCollector, LinuxCollector, ProxmoxCollector)
+    c.type: c
+    for c in (
+        CaddyCollector,
+        DemoCollector,
+        DockerCollector,
+        LinuxCollector,
+        NpmCollector,
+        ProxmoxCollector,
+        TraefikCollector,
+    )
 }
 
 

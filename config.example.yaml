@@ -22,3 +22,19 @@ sources:
       user: labdex                # dedicated user, no sudo
       key_file: /data/ssh/id_ed25519
       # include_all_services: true  # also list package services without open ports (cron, ...)
+  - name: traefik
+    type: traefik
+    options:
+      url: http://10.0.10.21:8080 # Traefik API; optional username/password for basic auth
+      # (plain http sends credentials unencrypted: use https or a trusted network)
+  # - name: npm
+  #   type: nginx_proxy_manager
+  #   options:
+  #     url: http://10.0.10.21:81
+  #     email: labdex@example.com # view-only user, item visibility "All Items", no 2FA
+  #     # (plain http sends the password unencrypted: use https or a trusted network)
+  #     password: "..."
+  # - name: caddy
+  #   type: caddy
+  #   options:
+  #     url: http://10.0.10.21:2019 # admin API, keep it on a private network

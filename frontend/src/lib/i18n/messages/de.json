@@ -60,7 +60,9 @@
     "network": "Netzwerk",
     "storage": "Daten",
     "config": "Konfiguration",
-    "compose": "Compose"
+    "compose": "Compose",
+    "proxy": "Reverse Proxy",
+    "tls": "TLS"
   },
   "field": {
     "reference": "Image",
@@ -117,7 +119,21 @@
     "listening_ports": "Lauschende Ports",
     "manual_packages": "Manuell installierte Pakete",
     "process": "Prozess",
-    "port": "Port"
+    "port": "Port",
+    "type": "Proxy",
+    "router": "Router",
+    "entry_points": "Entrypoints",
+    "upstreams": "Upstreams",
+    "url": "URL",
+    "host": "Host",
+    "matched": "Zugeordnet zu",
+    "https": "HTTPS",
+    "certificate": "Zertifikat",
+    "provider": "Aussteller",
+    "expires_on": "Läuft ab",
+    "forced": "HTTPS erzwungen",
+    "active": "Aktiv",
+    "server": "Server"
   },
   "kind": {
     "node": "Proxmox-Nodes",
@@ -160,5 +176,11 @@
     "not_found": "Die Datei existiert unter dem gemounteten Pfad nicht.",
     "too_large": "Die Datei ist größer als 256 KB.",
     "invalid_yaml": "Die Datei ist kein gültiges YAML. Sie wird nicht gespeichert, weil Secrets darin nicht maskiert werden könnten."
+  },
+  "proxy": {
+    "unmatched": "nicht gefunden",
+    "traefik": "Traefik",
+    "nginx_proxy_manager": "Nginx Proxy Manager",
+    "caddy": "Caddy"
   }
 }

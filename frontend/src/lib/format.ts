@@ -37,9 +37,11 @@ function date(s: string): string {
 export function formatValue(key: string, v: unknown): string {
   if (key === "origin") return t(v === "custom" ? "origin.custom" : "origin.package");
   if (key === "ips_source" && has(`ips_source.${v}`)) return t(`ips_source.${v}`);
+  if (key === "matched" && !v) return t("proxy.unmatched");
+  if (key === "type" && has(`proxy.${v}`)) return t(`proxy.${v}`);
   if (typeof v === "boolean") return t(v ? "value.yes" : "value.no");
   if (typeof v === "number" && key.endsWith("_bytes")) return bytes(v);
-  if (typeof v === "string" && /(_at|created)$/.test(key)) return date(v);
+  if (typeof v === "string" && /(_at|_on|created)$/.test(key)) return date(v);
   if (Array.isArray(v) && v.every((x) => typeof x !== "object"))
     return v.join(", ");
   if (typeof v === "object" && v !== null) return JSON.stringify(v);

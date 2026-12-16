@@ -70,11 +70,42 @@ options:
 
 Each Compose project then gets its own page with the file, every secret-looking value masked, and changes to it show up in the history. Files that are not valid YAML are not stored at all, because their secrets could not be masked. YAML comments are not kept.
 
+### Reverse proxies
+
+Labdex reads which domain goes where and links each upstream to the container, systemd service or VM that answers it. Upstreams it cannot place are shown as "not found" on the domain page.
+
+```yaml
+- name: traefik
+  type: traefik
+  options:
+    url: http://10.0.10.21:8080     # Traefik API (api.insecure, or basic auth below)
+    # username: labdex
+    # password: "..."
+- name: npm
+  type: nginx_proxy_manager
+  options:
+    url: http://10.0.10.21:81
+    email: labdex@example.com       # view-only user, item visibility "All Items", no 2FA
+    password: "..."
+- name: caddy
+  type: caddy
+  options:
+    url: http://10.0.10.21:2019     # admin API
+```
+
+- **Traefik:** needs the API enabled (`--api.insecure=true` on a port only your LAN reaches, or the `api@internal` router behind basic auth). Labdex reads `/api/http/routers` and `/api/http/services`.
+- **Nginx Proxy Manager:** has no read-only API token. Create a separate user, set its item visibility to *All Items* (otherwise it only sees hosts it created itself, i.e. none), give it *View* on proxy hosts and certificates and nothing else, and do not enable 2FA for it. Certificate expiry dates are shown. Custom locations (e.g. `/api` to another backend) are listed as extra upstreams.
+- **Caddy:** the admin API listens on `localhost:2019` by default and can also *change* the config. If you expose it to Labdex, keep it on a private network (e.g. a Docker network shared only with Labdex). Labdex only sends `GET /config/`.
+
+**Credentials over plain HTTP:** with an `http://` URL, the Traefik basic-auth password and the NPM password (and its session token) cross the network unencrypted. That is fine on a trusted LAN segment or a Docker network shared only with Labdex; otherwise put the API behind HTTPS and use an `https://` URL (`verify_ssl: false` for self-signed certificates). Passwords in upstream URLs are masked before they are stored.
+
+Matching works best when upstreams use container names or the Docker host's address with a published port; container bridge IPs work too as long as they are unique across your Docker hosts.
+
 Labdex has no login yet: run it on your LAN or behind your reverse proxy with authentication.
 
 ## Security
 
-- Read-only everywhere: PVEAuditor role, socket proxy without POST.
+- Read-only everywhere: PVEAuditor role, socket proxy without POST, view-only proxy accounts, only GET requests.
 - Values of variables that look like secrets (`*PASSWORD*`, `*TOKEN*`, `*KEY*`, …) are masked before they are stored.
 - No telemetry. Everything stays on your machine.
 
