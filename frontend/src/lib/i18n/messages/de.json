@@ -203,6 +203,7 @@
       "proxy_bypass": "Port {ports} ist auf allen Schnittstellen veröffentlicht, obwohl eine Proxy-Route existiert: er ist am Proxy vorbei erreichbar.",
       "unpinned_image": "Image {image} hat keinen Versions-Tag: ein Neuaufbau kann etwas anderes ziehen.",
       "old_image": "Image gebaut am {date}, vor über einem Jahr."
-    }
+    },
+    "load_failed": "Sicherheitshinweise konnten nicht geladen werden: {error}"
   }
 }

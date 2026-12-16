@@ -203,6 +203,7 @@
       "proxy_bypass": "Port {ports} is published on all interfaces although a proxy route exists: it can be reached without the proxy.",
       "unpinned_image": "Image {image} has no version tag: a rebuild can pull something else.",
       "old_image": "Image built on {date}, more than a year ago."
-    }
+    },
+    "load_failed": "Could not load security hints: {error}"
   }
 }
