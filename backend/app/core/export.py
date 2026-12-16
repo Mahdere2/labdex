@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import subprocess
+import threading
 import zipfile
 from collections import defaultdict
 from datetime import datetime
@@ -287,6 +288,16 @@ def export_after_scan(session: Session, config: ExportConfig | None) -> None:
     raised: a broken Git remote must not break scanning."""
     if config is None or config.dir is None:
         return
+    # Manual and scheduled scans run in different threads; one export at a time keeps the
+    # folder and its Git history consistent.
+    with _export_lock:
+        _export(session, config)
+
+
+_export_lock = threading.Lock()
+
+
+def _export(session: Session, config: ExportConfig) -> None:
     try:
         files = build_export(session)
         if not files:
