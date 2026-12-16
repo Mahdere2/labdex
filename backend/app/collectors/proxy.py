@@ -7,20 +7,49 @@ that actually answers (see app.core.upstreams).
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from typing import Any, ClassVar
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
 from app.collectors.base import CollectedEntity, CollectResult
 from app.config import SourceConfig
+from app.core.masking import MASK
 
 TIMEOUT = 10
 
 
+def _mask_userinfo(url: str) -> str:
+    """'http://alice:secret@host:8080' -> 'http://alice:********@host:8080'; secrets are never stored."""
+    if "@" not in url:
+        return url
+    raw = url if "://" in url else f"//{url}"
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return re.sub(r"(//|^)[^/@]*@", rf"\1{MASK}@", url)
+    if parts.password is None:
+        return url
+    netloc = f"{parts.username}:{MASK}@{parts.netloc.rsplit('@', 1)[1]}"
+    masked = urlunsplit(parts._replace(netloc=netloc))
+    return masked if "://" in url else masked.removeprefix("//")
+
+
+def host_port(host: str, port: int | str) -> str:
+    """'2001:db8::5', 8080 -> '[2001:db8::5]:8080'; names and IPv4 stay as they are."""
+    try:
+        if ipaddress.ip_address(host.strip("[]")).version == 6:
+            return f"[{host.strip('[]')}]:{port}"
+    except ValueError:
+        pass
+    return f"{host}:{port}"
+
+
 def split_upstream(url: str) -> dict[str, Any]:
     """'http://immich:2283' or 'immich:2283' -> {'url', 'host', 'port'}; default ports by scheme."""
+    url = _mask_userinfo(url)
     if "{" in url:  # Caddy placeholders resolve per request; nothing to match statically
         return {"url": url, "host": None, "port": None}
     raw = url if "://" in url else f"//{url}"
@@ -56,10 +85,10 @@ class _Domains:
             elif value is not None:
                 entry["proxy"].setdefault(key, value)
         known = {u["url"] for u in entry["proxy"]["upstreams"]}
-        for url in upstreams:
-            if url not in known:
-                entry["proxy"]["upstreams"].append(split_upstream(url))
-                known.add(url)
+        for upstream in map(split_upstream, upstreams):
+            if upstream["url"] not in known:
+                entry["proxy"]["upstreams"].append(upstream)
+                known.add(upstream["url"])
         entry["tls"]["https"] = entry["tls"]["https"] or bool(tls.get("https"))
         for key, value in tls.items():
             if key != "https" and value is not None:
@@ -88,14 +117,52 @@ def _get(session: requests.Session, url: str) -> Any:
     return r.json()
 
 
+def _get_pages(session: requests.Session, url: str, max_pages: int = 1000) -> list:
+    """Traefik pages list endpoints (100 items by default) and names the next page in
+    X-Next-Page. Any failing page fails the whole call, so no partial inventory is stored."""
+    items: list = []
+    page = 1
+    for _ in range(max_pages):
+        r = session.get(url, params={"page": page, "per_page": 100}, timeout=TIMEOUT)
+        r.raise_for_status()
+        items += r.json() or []
+        next_page = r.headers.get("X-Next-Page", "")
+        if not next_page.isdigit() or int(next_page) <= page:
+            return items
+        page = int(next_page)
+    raise RuntimeError(f"{url}: more than {max_pages} pages")
+
+
 # --- Traefik -------------------------------------------------------------------------------
 
 HOST_RULE = re.compile(r"\bHost\(([^)]*)\)")
 
 
+def _negated_spans(rule: str) -> list[tuple[int, int]]:
+    """Index ranges of `!Host(...)` and `!( ... )` groups: hosts in there are excluded, not served."""
+    spans = []
+    for m in re.finditer(r"!\s*(?:Host\s*)?\(", rule):
+        depth, end = 0, len(rule)
+        for i in range(m.end() - 1, len(rule)):
+            depth += {"(": 1, ")": -1}.get(rule[i], 0)
+            if depth == 0:
+                end = i
+                break
+        spans.append((m.start(), end))
+    return spans
+
+
 def hosts_from_rule(rule: str) -> list[str]:
-    """'Host(`a.example`) || Host(`b.example`, `c.example`)' -> all three. HostRegexp is skipped."""
-    return [h for args in HOST_RULE.findall(rule or "") for h in re.findall(r"`([^`]+)`", args)]
+    """'Host(`a.example`) || Host(`b.example`, `c.example`)' -> all three. HostRegexp and
+    negated matchers (`!Host(...)`) are skipped."""
+    rule = rule or ""
+    negated = _negated_spans(rule)
+    return [
+        h
+        for m in HOST_RULE.finditer(rule)
+        if not any(start <= m.start() <= end for start, end in negated)
+        for h in re.findall(r"`([^`]+)`", m.group(1))
+    ]
 
 
 def traefik_domains(routers: list[dict], services: list[dict]) -> CollectResult:
@@ -132,7 +199,7 @@ class TraefikCollector:
         base = source.options["url"].rstrip("/")
         s = _session(source)
         return traefik_domains(
-            _get(s, f"{base}/api/http/routers"), _get(s, f"{base}/api/http/services")
+            _get_pages(s, f"{base}/api/http/routers"), _get_pages(s, f"{base}/api/http/services")
         )
 
     def test_connection(self, source: SourceConfig) -> bool:
@@ -146,11 +213,16 @@ def npm_domains(proxy_hosts: list[dict]) -> CollectResult:
     domains = _Domains("nginx_proxy_manager")
     for h in proxy_hosts:
         cert = h.get("certificate") or {}
-        upstream = f"{h.get('forward_scheme', 'http')}://{h['forward_host']}:{h['forward_port']}"
+        # The default target plus custom locations (e.g. /api to another backend).
+        upstreams = [
+            f"{t.get('forward_scheme') or 'http'}://{host_port(t['forward_host'], t['forward_port'])}"
+            for t in [h, *(h.get("locations") or [])]
+            if t.get("forward_host") and t.get("forward_port")
+        ]
         for host in h.get("domain_names") or []:
             domains.add(
                 host,
-                upstreams=[upstream],
+                upstreams=upstreams,
                 tls={
                     "https": bool(h.get("certificate_id")),
                     "certificate": cert.get("nice_name"),
@@ -164,8 +236,8 @@ def npm_domains(proxy_hosts: list[dict]) -> CollectResult:
 
 
 class NpmCollector:
-    """Nginx Proxy Manager. Use a dedicated user whose only permission is 'view' on proxy hosts
-    and certificates; the API has no read-only token of its own."""
+    """Nginx Proxy Manager. Use a dedicated user with item visibility 'All Items' and only 'View'
+    on proxy hosts and certificates; the API has no read-only token of its own."""
 
     type: ClassVar[str] = "nginx_proxy_manager"
 
@@ -197,14 +269,14 @@ class NpmCollector:
 
 
 def _caddy_upstreams(handlers: list[dict]) -> list[str]:
-    dials = []
-    for h in handlers or []:
-        if h.get("handler") == "reverse_proxy":
-            dials += [u["dial"] for u in h.get("upstreams") or [] if u.get("dial")]
-        elif h.get("handler") == "subroute":
-            for route in h.get("routes") or []:
-                dials += _caddy_upstreams(route.get("handle"))
-    return dials
+    """Upstreams of this route's own handlers; subroutes are walked with their own host scope."""
+    return [
+        u["dial"]
+        for h in handlers or []
+        if h.get("handler") == "reverse_proxy"
+        for u in h.get("upstreams") or []
+        if u.get("dial")
+    ]
 
 
 def _caddy_hosts(route: dict) -> list[str]:

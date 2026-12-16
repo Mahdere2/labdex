@@ -1,5 +1,6 @@
 from app.collectors.base import CollectedEntity
 from app.collectors.proxy import (
+    _get_pages,
     caddy_domains,
     hosts_from_rule,
     npm_domains,
@@ -29,6 +30,10 @@ def test_hosts_from_rule():
     rule = "Host(`a.example`) || (Host(`b.example`, `c.example`) && PathPrefix(`/x`))"
     assert hosts_from_rule(rule) == ["a.example", "b.example", "c.example"]
     assert hosts_from_rule("HostRegexp(`{sub:[a-z]+}.example`)") == []
+    assert hosts_from_rule("PathPrefix(`/`) && !Host(`private.example`)") == []
+    assert hosts_from_rule("Host(`a.example`) && !(Host(`b.example`) || Host(`c.example`))") == [
+        "a.example"
+    ]
 
 
 TRAEFIK_ROUTERS = [
@@ -274,5 +279,144 @@ def test_loopback_only_ports_are_not_reachable_upstreams():
         name="s",
         attributes={"runtime": {"ports": ["127.0.0.53:53", "[::1]:631", "[::]:22", "*:80"]}},
     )
-    assert _published_ports(container) == {9000}
-    assert _service_ports(service) == {22, 80}
+    assert _published_ports(container) == {("*", 9000)}
+    assert _service_ports(service) == {("*", 22), ("*", 80)}
+
+
+def test_upstream_credentials_are_masked():
+    assert split_upstream("http://alice:s3cret@10.0.10.21:8080") == {
+        "url": "http://alice:********@10.0.10.21:8080",
+        "host": "10.0.10.21",
+        "port": 8080,
+    }
+    assert split_upstream("http://10.0.10.21:8080")["url"] == "http://10.0.10.21:8080"
+
+
+def test_npm_custom_locations_and_ipv6():
+    hosts = [
+        {
+            "domain_names": ["app.example"],
+            "forward_scheme": "http",
+            "forward_host": "2001:db8::5",
+            "forward_port": 8080,
+            "locations": [
+                {
+                    "path": "/api",
+                    "forward_scheme": "http",
+                    "forward_host": "api",
+                    "forward_port": 9000,
+                }
+            ],
+        }
+    ]
+    upstreams = _by_host(npm_domains(hosts))["app.example"]["proxy"]["upstreams"]
+    assert upstreams == [
+        {"url": "http://[2001:db8::5]:8080", "host": "2001:db8::5", "port": 8080},
+        {"url": "http://api:9000", "host": "api", "port": 9000},
+    ]
+
+
+def test_caddy_upstreams_stay_with_their_host():
+    config = {
+        "apps": {
+            "http": {
+                "servers": {
+                    "srv0": {
+                        "listen": [":443"],
+                        "routes": [
+                            {
+                                "match": [{"host": ["a.example", "b.example"]}],
+                                "handle": [
+                                    {
+                                        "handler": "subroute",
+                                        "routes": [
+                                            {
+                                                "match": [{"host": ["a.example"]}],
+                                                "handle": [
+                                                    {
+                                                        "handler": "reverse_proxy",
+                                                        "upstreams": [{"dial": "a:1"}],
+                                                    }
+                                                ],
+                                            },
+                                            {
+                                                "match": [{"host": ["b.example"]}],
+                                                "handle": [
+                                                    {
+                                                        "handler": "reverse_proxy",
+                                                        "upstreams": [{"dial": "b:2"}],
+                                                    }
+                                                ],
+                                            },
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                }
+            }
+        }
+    }
+    domains = _by_host(caddy_domains(config))
+    assert [u["url"] for u in domains["a.example"]["proxy"]["upstreams"]] == ["a:1"]
+    assert [u["url"] for u in domains["b.example"]["proxy"]["upstreams"]] == ["b:2"]
+
+
+class _Resp:
+    def __init__(self, items, next_page=""):
+        self._items, self.headers = items, {"X-Next-Page": next_page}
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._items
+
+
+class _Session:
+    def __init__(self, pages):
+        self.pages, self.calls = pages, []
+
+    def get(self, url, params, timeout):
+        self.calls.append(params["page"])
+        return self.pages[params["page"]]
+
+
+def test_traefik_reads_every_page():
+    s = _Session({1: _Resp([1, 2], "2"), 2: _Resp([3], "")})
+    assert _get_pages(s, "http://t/api/http/routers") == [1, 2, 3]
+    assert s.calls == [1, 2]
+
+
+def test_udp_and_foreign_bind_addresses_do_not_match():
+    def container(name, ports):
+        return CollectedEntity(
+            kind="container", external_id=name, name=name, attributes={"network": {"ports": ports}}
+        )
+
+    host = CollectedEntity(
+        kind="docker_host",
+        external_id="docker-01",
+        name="docker-01",
+        attributes={"address": "10.0.10.21"},
+    )
+    entities = [
+        ("d", host),
+        ("d", container("dns", ["0.0.0.0:8053->53/udp"])),
+        ("d", container("other-ip", ["10.0.10.99:8080->80/tcp"])),
+        ("d", container("this-ip", ["10.0.10.21:8081->80/tcp"])),
+        ("t", _domain("udp.example", "http://10.0.10.21:8053")),
+        ("t", _domain("other.example", "http://10.0.10.21:8080")),
+        ("t", _domain("this.example", "http://10.0.10.21:8081")),
+    ]
+    relations = [
+        (("d", "container", n), ("d", "docker_host", "docker-01"), "runs_on")
+        for n in ("dns", "other-ip", "this-ip")
+    ]
+    links = {(f[2], t[2]) for f, t, rel in match(entities, relations) if rel == "routes_to"}
+    assert links == {
+        ("udp.example", "docker-01"),
+        ("other.example", "docker-01"),
+        ("this.example", "this-ip"),
+    }

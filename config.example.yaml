@@ -26,11 +26,12 @@ sources:
     type: traefik
     options:
       url: http://10.0.10.21:8080 # Traefik API; optional username/password for basic auth
+      # (plain http sends credentials unencrypted: use https or a trusted network)
   # - name: npm
   #   type: nginx_proxy_manager
   #   options:
   #     url: http://10.0.10.21:81
-  #     email: labdex@example.com # view-only user, no 2FA
+  #     email: labdex@example.com # view-only user, item visibility "All Items", no 2FA
   #     password: "..."
   # - name: caddy
   #   type: caddy

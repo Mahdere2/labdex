@@ -84,7 +84,7 @@ Labdex reads which domain goes where and links each upstream to the container, s
   type: nginx_proxy_manager
   options:
     url: http://10.0.10.21:81
-    email: labdex@example.com       # user with only "view" permission on proxy hosts and certificates
+    email: labdex@example.com       # view-only user, item visibility "All Items", no 2FA
     password: "..."
 - name: caddy
   type: caddy
@@ -93,8 +93,10 @@ Labdex reads which domain goes where and links each upstream to the container, s
 ```
 
 - **Traefik:** needs the API enabled (`--api.insecure=true` on a port only your LAN reaches, or the `api@internal` router behind basic auth). Labdex reads `/api/http/routers` and `/api/http/services`.
-- **Nginx Proxy Manager:** has no read-only API token. Create a separate user, give it *View* on proxy hosts and certificates and nothing else, and do not enable 2FA for it. Certificate expiry dates are shown.
+- **Nginx Proxy Manager:** has no read-only API token. Create a separate user, set its item visibility to *All Items* (otherwise it only sees hosts it created itself, i.e. none), give it *View* on proxy hosts and certificates and nothing else, and do not enable 2FA for it. Certificate expiry dates are shown. Custom locations (e.g. `/api` to another backend) are listed as extra upstreams.
 - **Caddy:** the admin API listens on `localhost:2019` by default and can also *change* the config. If you expose it to Labdex, keep it on a private network (e.g. a Docker network shared only with Labdex). Labdex only sends `GET /config/`.
+
+**Credentials over plain HTTP:** with an `http://` URL, the Traefik basic-auth password and the NPM password (and its session token) cross the network unencrypted. That is fine on a trusted LAN segment or a Docker network shared only with Labdex; otherwise put the API behind HTTPS and use an `https://` URL (`verify_ssl: false` for self-signed certificates). Passwords in upstream URLs are masked before they are stored.
 
 Matching works best when upstreams use container names or the Docker host's address with a published port; container bridge IPs work too as long as they are unique across your Docker hosts.
 

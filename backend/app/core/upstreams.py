@@ -64,24 +64,41 @@ def _is_loopback(address: str) -> bool:
         return False
 
 
-def _published_ports(container: CollectedEntity) -> set[int]:
-    """'0.0.0.0:8080->80/tcp' -> {8080}; ports bound to loopback only are left out."""
+ANY = "*"
+
+
+def _bind(address: str) -> str:
+    """Bind address in canonical form; all wildcard spellings become ANY."""
+    address = address.strip().strip("[]").split("%", 1)[0]
+    return ANY if address in ("", "*", "0.0.0.0", "::") else norm(address)
+
+
+def _published_ports(container: CollectedEntity) -> set[tuple[str, int]]:
+    """'0.0.0.0:8080->80/tcp' -> {('*', 8080)}. Only TCP can carry HTTP; ports bound to
+    loopback only are left out."""
     ports = set()
     for p in (container.attributes.get("network") or {}).get("ports") or []:
-        m = re.match(r"^(.*):(\d+)->", p)
-        if m and not _is_loopback(m.group(1)):
-            ports.add(int(m.group(2)))
+        m = re.match(r"^(.*):(\d+)->\d+(?:/(\w+))?$", p)
+        if m and (m.group(3) or "tcp") == "tcp" and not _is_loopback(m.group(1)):
+            ports.add((_bind(m.group(1)), int(m.group(2))))
     return ports
 
 
-def _service_ports(service: CollectedEntity) -> set[int]:
-    """'0.0.0.0:53' / '[::]:53' -> {53}; ports bound to loopback only are left out."""
+def _service_ports(service: CollectedEntity) -> set[tuple[str, int]]:
+    """'0.0.0.0:53' / '[::]:53' / '10.0.10.2:53' -> {(bind, 53)}; loopback-only ports are left out."""
     ports = set()
     for p in (service.attributes.get("runtime") or {}).get("ports") or []:
         address, _, tail = str(p).rpartition(":")
         if tail.isdigit() and not _is_loopback(address):
-            ports.add(int(tail))
+            ports.add((_bind(address), int(tail)))
     return ports
+
+
+def _pick(bound: list[tuple[str, GlobalKey]] | None, addresses: set[str]) -> GlobalKey | None:
+    """The one backend whose bind address is a wildcard or one of `addresses`; None if none or
+    several fit, so inventory order never decides."""
+    keys = {key for bind, key in bound or [] if bind == ANY or bind in addresses}
+    return keys.pop() if len(keys) == 1 else None
 
 
 def resolve(
@@ -92,8 +109,8 @@ def resolve(
     runs_on = {f: t for f, t, rel in relations if rel == "runs_on"}
 
     containers, docker_hosts, linux_hosts, guests = Index(), Index(), Index(), Index()
-    published: dict[tuple[GlobalKey, int], GlobalKey] = {}
-    listening: dict[tuple[GlobalKey, int], GlobalKey] = {}
+    published: dict[tuple[GlobalKey, int], list[tuple[str, GlobalKey]]] = {}
+    listening: dict[tuple[GlobalKey, int], list[tuple[str, GlobalKey]]] = {}
     for key, e in by_key.items():
         a = e.attributes
         if e.kind == "container":
@@ -101,16 +118,16 @@ def resolve(
             compose = a.get("compose") or {}
             containers.add([e.name, compose.get("service"), *(network.get("ips") or [])], key)
             host = runs_on.get(key)
-            for port in _published_ports(e) if host else ():
-                published[(host, port)] = key
+            for bind, port in _published_ports(e) if host else ():
+                published.setdefault((host, port), []).append((bind, key))
         elif e.kind == "docker_host":
             docker_hosts.add([a.get("address"), e.name], key)
         elif e.kind == "linux_host":
             linux_hosts.add([a.get("address"), e.name], key)
         elif e.kind == "service":
             host = runs_on.get(key)
-            for port in _service_ports(e) if host else ():
-                listening[(host, port)] = key
+            for bind, port in _service_ports(e) if host else ():
+                listening.setdefault((host, port), []).append((bind, key))
         elif e.kind in ("vm", "lxc"):
             guests.add([*(a.get("ips") or []), e.name], key)
 
@@ -121,10 +138,14 @@ def resolve(
         for upstream in (e.attributes.get("proxy") or {}).get("upstreams") or []:
             host, port = upstream.get("host"), upstream.get("port")
             docker_host, linux_host = docker_hosts.get(host), linux_hosts.get(host)
+            addresses = {norm(host)} if host else set()
+            for h in (docker_host, linux_host):
+                if h and by_key[h].attributes.get("address"):
+                    addresses.add(norm(by_key[h].attributes["address"]))
             target = (
                 containers.get(host)
-                or published.get((docker_host, port))
-                or listening.get((linux_host, port))
+                or _pick(published.get((docker_host, port)), addresses)
+                or _pick(listening.get((linux_host, port)), addresses)
                 or docker_host
                 or linux_host
                 or guests.get(host)
