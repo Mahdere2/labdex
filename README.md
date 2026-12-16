@@ -108,8 +108,8 @@ Labdex has no login yet: run it on your LAN or behind your reverse proxy with au
 Labdex can write its documentation as plain Markdown: an overview `README.md` with a Mermaid topology diagram, and one page per host, VM, container, Compose project, service and domain, linked to each other. Your notes are included; masked secrets stay masked. The files render on GitHub, GitLab and Gitea and open as a vault in Obsidian.
 
 - **Download:** "Export" in the header, or `GET /api/export.zip`.
-- **After every scan:** set `export.dir` in `config.yaml`. Labdex only replaces files it wrote itself (listed in `.labdex-export`), so other files in that folder stay.
-- **Git:** clone your docs repository into that folder first (e.g. `git clone git@github.com:you/homelab-docs.git /path/to/data/docs`), then set `export.git.commit` and `export.git.push`. Labdex runs `git add`, `git commit` and `git push` in it and uses the working copy's own remote, identity and credentials; mount an SSH key and a `known_hosts` file for the `labdex` user, or use an HTTPS remote with a credential helper. Labdex never stores Git credentials. A failed push is logged and does not stop scanning.
+- **After every scan:** set `export.dir` in `config.yaml`. Use an empty folder (or a subfolder of your docs repository): Labdex only writes, replaces and removes files it wrote itself (listed in `.labdex-export`), and stops with an error if a file it would write already exists without being its own.
+- **Git:** clone your docs repository into that folder first (e.g. `git clone git@github.com:you/homelab-docs.git /path/to/data/docs`), then set `export.git.commit` and `export.git.push`. Labdex runs `git add`, `git commit` and `git push` in it, committing only the files of the export (other changes in the repository stay out of the commit), and uses the working copy's own remote, identity and credentials; mount an SSH key and a `known_hosts` file for the `labdex` user, or use an HTTPS remote with a credential helper. Labdex never stores Git credentials. A failed push is logged and does not stop scanning.
 
 ## Security
 
