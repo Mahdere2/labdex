@@ -41,7 +41,7 @@ sources:
 
 # Optional: write the documentation as Markdown after every scan.
 # export:
-#   dir: /data/docs               # a Git working copy if you want commits (see README)
+#   dir: /data/docs-repo/homelab  # empty folder; inside a Git clone if you want commits
 #   git:
 #     commit: true
 #     push: true                  # uses the working copy's remote and SSH key

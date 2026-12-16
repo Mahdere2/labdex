@@ -109,7 +109,7 @@ Labdex can write its documentation as plain Markdown: an overview `README.md` wi
 
 - **Download:** "Export" in the header, or `GET /api/export.zip`.
 - **After every scan:** set `export.dir` in `config.yaml`. Use an empty folder (or a subfolder of your docs repository): Labdex only writes, replaces and removes files it wrote itself (listed in `.labdex-export`), and stops with an error if a file it would write already exists without being its own.
-- **Git:** clone your docs repository into that folder first (e.g. `git clone git@github.com:you/homelab-docs.git /path/to/data/docs`), then set `export.git.commit` and `export.git.push`. Labdex runs `git add`, `git commit` and `git push` in it, committing only the files of the export (other changes in the repository stay out of the commit), and uses the working copy's own remote, identity and credentials; mount an SSH key and a `known_hosts` file for the `labdex` user, or use an HTTPS remote with a credential helper. Labdex never stores Git credentials. A failed push is logged and does not stop scanning.
+- **Git:** clone your docs repository first (e.g. `git clone git@github.com:you/homelab-docs.git /path/to/data/docs-repo`), point `export.dir` to a subfolder of it (`/data/docs-repo/homelab`), then set `export.git.commit` and `export.git.push`. Labdex runs `git add`, `git commit` and `git push` in it, committing only the files of the export (other changes in the repository stay out of the commit), and uses the working copy's own remote, identity and credentials; mount an SSH key and a `known_hosts` file for the `labdex` user, or use an HTTPS remote with a credential helper. Labdex never stores Git credentials. A failed push is logged and does not stop scanning.
 
 ## Security
 
