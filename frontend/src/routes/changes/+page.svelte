@@ -141,10 +141,13 @@
 					max="720"
 					step="0.5"
 					bind:value={interval}
+					disabled={!schedule}
 					class="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1"
 				/>
 			</label>
-			<button class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm"
+			<button
+				disabled={!schedule}
+				class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm disabled:opacity-50"
 				>{saved ? t('schedule.saved') : t('schedule.save')}</button
 			>
 		</form>
