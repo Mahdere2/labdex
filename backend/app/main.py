@@ -22,7 +22,7 @@ def scheduled_scan() -> None:
     with Session(get_engine()) as session:
         scan = run_scan(session, settings.load_sources())
         log.info("Scan %s finished: %s", scan.id, scan.status)
-        export_after_scan(session, settings.load_export())
+        export_after_scan(session, settings.load_export)
 
 
 @asynccontextmanager

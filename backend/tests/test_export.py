@@ -129,3 +129,37 @@ def test_scan_errors_hide_url_credentials():
     text = "caddy: 401 Client Error for url: https://admin:s3cret@caddy:2019/config/"
     assert "s3cret" not in mask_url_credentials(text)
     assert "https://********@caddy:2019/config/" in mask_url_credentials(text)
+
+
+def test_partial_scan_keeps_pages_it_did_not_see(tmp_path):
+    write_export({"README.md": "a", "host/old.md": "x"}, tmp_path)
+    write_export({"README.md": "b"}, tmp_path, remove_stale=False)
+    assert (tmp_path / "host/old.md").exists()
+    write_export({"README.md": "c"}, tmp_path)  # a complete scan retires it
+    assert not (tmp_path / "host/old.md").exists()
+
+
+def test_broken_export_settings_do_not_break_the_scan(session):
+    from app.core.export import export_after_scan
+
+    def broken():
+        raise ValueError("export.dir: invalid")
+
+    export_after_scan(session, broken)  # logs, does not raise
+
+
+def test_git_publish_retries_an_undelivered_push(tmp_path):
+    remote, work = tmp_path / "remote.git", tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    subprocess.run(["git", "clone", "-q", str(remote), str(work)], check=True, capture_output=True)
+    _git("config", "user.email", "me@example.com", cwd=work)
+    _git("config", "user.name", "Me", cwd=work)
+    touched = write_export({"README.md": "v1"}, work / "docs")
+    assert git_publish(work / "docs", touched, "Update docs", push=False) == "committed"
+    _git("push", "-q", "-u", "origin", "HEAD", cwd=work)
+    touched = write_export({"README.md": "v2"}, work / "docs")
+    assert git_publish(work / "docs", touched, "Update docs", push=False) == "committed"
+    # The push of v2 "failed"; the next export has nothing new but still delivers it.
+    touched = write_export({"README.md": "v2"}, work / "docs")
+    assert git_publish(work / "docs", touched, "Update docs", push=True) == "unchanged"
+    assert _git("log", "--format=%s", cwd=remote).count("Update docs") == 2
