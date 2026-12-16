@@ -153,7 +153,7 @@ def _negated_spans(rule: str) -> list[tuple[int, int]]:
 
 
 def hosts_from_rule(rule: str) -> list[str]:
-    """'Host(`a.example`) || Host(`b.example`, `c.example`)' -> all three. HostRegexp and
+    """'Host(`a.example`) || Host("b.example", `c.example`)' -> all three. HostRegexp and
     negated matchers (`!Host(...)`) are skipped."""
     rule = rule or ""
     negated = _negated_spans(rule)
@@ -161,7 +161,9 @@ def hosts_from_rule(rule: str) -> list[str]:
         h
         for m in HOST_RULE.finditer(rule)
         if not any(start <= m.start() <= end for start, end in negated)
-        for h in re.findall(r"`([^`]+)`", m.group(1))
+        for quoted in re.findall(r"`([^`]+)`|\"([^\"]+)\"", m.group(1))
+        for h in quoted  # backtick or double-quote group; the other one is empty
+        if h
     ]
 
 
