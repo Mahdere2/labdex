@@ -31,6 +31,7 @@ def test_hosts_from_rule():
     assert hosts_from_rule(rule) == ["a.example", "b.example", "c.example"]
     assert hosts_from_rule("HostRegexp(`{sub:[a-z]+}.example`)") == []
     assert hosts_from_rule('Host("d.example")') == ["d.example"]
+    assert hosts_from_rule("!(Path(`/)`) || Host(`private.example`))") == []
     assert hosts_from_rule("PathPrefix(`/`) && !Host(`private.example`)") == []
     assert hosts_from_rule("Host(`a.example`) && !(Host(`b.example`) || Host(`c.example`))") == [
         "a.example"
@@ -421,3 +422,37 @@ def test_udp_and_foreign_bind_addresses_do_not_match():
         ("other.example", "docker-01"),
         ("this.example", "this-ip"),
     }
+
+
+def test_caddy_nested_host_cannot_widen_parent():
+    def route(hosts, handle):
+        return {"match": [{"host": hosts}], "handle": handle}
+
+    proxy = [{"handler": "reverse_proxy", "upstreams": [{"dial": "x:1"}]}]
+    config = {
+        "apps": {
+            "http": {
+                "servers": {
+                    "srv0": {
+                        "listen": [":443"],
+                        "routes": [
+                            route(
+                                ["a.example"],
+                                [{"handler": "subroute", "routes": [route(["b.example"], proxy)]}],
+                            ),
+                            route(
+                                ["*.home.example"],
+                                [
+                                    {
+                                        "handler": "subroute",
+                                        "routes": [route(["app.home.example"], proxy)],
+                                    }
+                                ],
+                            ),
+                        ],
+                    }
+                }
+            }
+        }
+    }
+    assert set(_by_host(caddy_domains(config))) == {"app.home.example"}

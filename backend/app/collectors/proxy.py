@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from fnmatch import fnmatch
 from typing import Any, ClassVar
 from urllib.parse import urlsplit, urlunsplit
 
@@ -142,12 +143,18 @@ def _negated_spans(rule: str) -> list[tuple[int, int]]:
     """Index ranges of `!Host(...)` and `!( ... )` groups: hosts in there are excluded, not served."""
     spans = []
     for m in re.finditer(r"!\s*(?:Host\s*)?\(", rule):
-        depth, end = 0, len(rule)
+        depth, end, quote = 0, len(rule), ""
         for i in range(m.end() - 1, len(rule)):
-            depth += {"(": 1, ")": -1}.get(rule[i], 0)
-            if depth == 0:
-                end = i
-                break
+            c = rule[i]
+            if quote:  # parentheses inside `...` or "..." arguments do not count
+                quote = "" if c == quote else quote
+            elif c in '`"':
+                quote = c
+            elif c in "()":
+                depth += 1 if c == "(" else -1
+                if depth == 0:
+                    end = i
+                    break
         spans.append((m.start(), end))
     return spans
 
@@ -289,7 +296,11 @@ def _caddy_walk(
     domains: _Domains, routes: list[dict], hosts: list[str], tls: bool, server: str
 ) -> None:
     for route in routes or []:
-        route_hosts = _caddy_hosts(route) or hosts
+        own = _caddy_hosts(route)
+        # A nested host matcher narrows the parent's hosts; it cannot add hosts the parent rejects.
+        route_hosts = (
+            [h for h in own if not hosts or any(fnmatch(h, p) for p in hosts)] if own else hosts
+        )
         upstreams = _caddy_upstreams(route.get("handle"))
         for host in route_hosts if upstreams else []:
             if "*" not in host:
