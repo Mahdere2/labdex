@@ -456,3 +456,24 @@ def test_caddy_nested_host_cannot_widen_parent():
         }
     }
     assert set(_by_host(caddy_domains(config))) == {"app.home.example"}
+
+
+def test_ambiguous_published_port_does_not_fall_through_to_a_service():
+    def entity(kind, name, attributes):
+        return CollectedEntity(kind=kind, external_id=name, name=name, attributes=attributes)
+
+    entities = [
+        ("d", entity("docker_host", "box", {"address": "10.0.10.30"})),
+        ("d", entity("container", "a", {"network": {"ports": ["0.0.0.0:8080->80/tcp"]}})),
+        ("d", entity("container", "b", {"network": {"ports": ["10.0.10.30:8080->80/tcp"]}})),
+        ("s", entity("linux_host", "box-ssh", {"address": "10.0.10.30"})),
+        ("s", entity("service", "web", {"runtime": {"ports": ["0.0.0.0:8080"]}})),
+        ("t", _domain("x.example", "http://10.0.10.30:8080")),
+    ]
+    relations = [
+        (("d", "container", "a"), ("d", "docker_host", "box"), "runs_on"),
+        (("d", "container", "b"), ("d", "docker_host", "box"), "runs_on"),
+        (("s", "service", "web"), ("s", "linux_host", "box-ssh"), "runs_on"),
+    ]
+    links = {(f[2], t[2]) for f, t, rel in match(entities, relations) if rel == "routes_to"}
+    assert links == {("x.example", "box")}

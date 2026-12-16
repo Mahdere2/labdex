@@ -94,11 +94,18 @@ def _service_ports(service: CollectedEntity) -> set[tuple[str, int]]:
     return ports
 
 
-def _pick(bound: list[tuple[str, GlobalKey]] | None, addresses: set[str]) -> GlobalKey | None:
-    """The one backend whose bind address is a wildcard or one of `addresses`; None if none or
-    several fit, so inventory order never decides."""
-    keys = {key for bind, key in bound or [] if bind == ANY or bind in addresses}
-    return keys.pop() if len(keys) == 1 else None
+def _fitting(bound: list[tuple[str, GlobalKey]] | None, addresses: set[str]) -> set[GlobalKey]:
+    """Backends whose bind address is a wildcard or one of `addresses`."""
+    return {key for bind, key in bound or [] if bind == ANY or bind in addresses}
+
+
+def _port_backend(*candidates: set[GlobalKey]) -> GlobalKey | None:
+    """First non-empty candidate set decides: its single backend, or None if several fit, so
+    neither inventory order nor a less specific kind of backend breaks the tie."""
+    for keys in candidates:
+        if keys:
+            return next(iter(keys)) if len(keys) == 1 else None
+    return None
 
 
 def resolve(
@@ -144,8 +151,10 @@ def resolve(
                     addresses.add(norm(by_key[h].attributes["address"]))
             target = (
                 containers.get(host)
-                or _pick(published.get((docker_host, port)), addresses)
-                or _pick(listening.get((linux_host, port)), addresses)
+                or _port_backend(
+                    _fitting(published.get((docker_host, port)), addresses),
+                    _fitting(listening.get((linux_host, port)), addresses),
+                )
                 or docker_host
                 or linux_host
                 or guests.get(host)

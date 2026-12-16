@@ -32,6 +32,7 @@ sources:
   #   options:
   #     url: http://10.0.10.21:81
   #     email: labdex@example.com # view-only user, item visibility "All Items", no 2FA
+  #     # (plain http sends the password unencrypted: use https or a trusted network)
   #     password: "..."
   # - name: caddy
   #   type: caddy
