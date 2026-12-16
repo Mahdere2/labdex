@@ -20,9 +20,11 @@
 </svelte:head>
 
 <div class="min-h-screen bg-zinc-950 text-zinc-100">
-	<header class="flex items-center gap-8 border-b border-zinc-800 px-6 py-3">
+	<header
+		class="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-zinc-800 px-4 py-3 sm:px-6"
+	>
 		<a href="/" class="text-lg font-semibold tracking-tight">Labdex</a>
-		<nav class="flex gap-1 text-sm">
+		<nav class="flex flex-wrap gap-1 text-sm">
 			{#each links as link (link.href)}
 				<a
 					href={link.href}

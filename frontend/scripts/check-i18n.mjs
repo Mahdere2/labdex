@@ -5,8 +5,9 @@
 // Warnings: keys still untranslated in another language (they fall back to English).
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const msgDir = join(root, "src/lib/i18n/messages");
 
 const flatten = (obj, prefix = "") =>
@@ -54,8 +55,14 @@ for (const key of en.keys()) {
 }
 
 const registry = readFileSync(join(root, "src/lib/i18n/index.svelte.ts"), "utf8");
+const listed = [...registry.matchAll(/code: "(\w+)"/g)].map((m) => m[1]);
+const loaded = (registry.match(/const catalogs[^=]*=\s*\{([^}]*)\}/)?.[1] ?? "").split(/[\s,]+/).filter(Boolean);
+for (const code of listed) {
+  if (!(code in catalogs)) errors.push(`languages lists "${code}", but ${code}.json does not exist`);
+  if (!loaded.includes(code)) errors.push(`languages lists "${code}", but it is missing in catalogs`);
+}
 for (const [code, cat] of Object.entries(catalogs)) {
-  if (!registry.includes(`code: "${code}"`)) errors.push(`${code}.json is not listed in languages`);
+  if (!listed.includes(code)) errors.push(`${code}.json is not listed in languages`);
   if (code === "en") continue;
   let missing = 0;
   for (const [key, text] of cat) {
