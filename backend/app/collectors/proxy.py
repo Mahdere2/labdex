@@ -293,16 +293,23 @@ def _caddy_hosts(route: dict) -> list[str]:
 
 
 def _caddy_walk(
-    domains: _Domains, routes: list[dict], hosts: list[str], tls: bool, server: str
+    domains: _Domains, routes: list[dict], hosts: list[str] | None, tls: bool, server: str
 ) -> None:
+    """`hosts` is the scope set by enclosing host matchers: None means unrestricted, an empty
+    list means no host can reach this point."""
     for route in routes or []:
         own = _caddy_hosts(route)
         # A nested host matcher narrows the parent's hosts; it cannot add hosts the parent rejects.
-        route_hosts = (
-            [h for h in own if not hosts or any(fnmatch(h, p) for p in hosts)] if own else hosts
-        )
+        if not own:
+            route_hosts = hosts
+        elif hosts is None:
+            route_hosts = own
+        else:
+            route_hosts = [h for h in own if any(fnmatch(h, p) for p in hosts)]
+        if route_hosts == []:
+            continue
         upstreams = _caddy_upstreams(route.get("handle"))
-        for host in route_hosts if upstreams else []:
+        for host in (route_hosts or []) if upstreams else []:
             if "*" not in host:
                 domains.add(host, upstreams=upstreams, tls={"https": tls}, server=server)
         # Caddyfile site blocks nest host matchers inside subroutes.
@@ -316,7 +323,7 @@ def caddy_domains(config: dict) -> CollectResult:
     servers = (((config or {}).get("apps") or {}).get("http") or {}).get("servers") or {}
     for name, server in servers.items():
         tls = any(addr.endswith(":443") for addr in server.get("listen") or [])
-        _caddy_walk(domains, server.get("routes"), [], tls, name)
+        _caddy_walk(domains, server.get("routes"), None, tls, name)
     return domains.result()
 
 

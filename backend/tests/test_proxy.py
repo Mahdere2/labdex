@@ -441,6 +441,25 @@ def test_caddy_nested_host_cannot_widen_parent():
                                 [{"handler": "subroute", "routes": [route(["b.example"], proxy)]}],
                             ),
                             route(
+                                ["c.example"],
+                                [
+                                    {
+                                        "handler": "subroute",
+                                        "routes": [
+                                            route(
+                                                ["d.example"],
+                                                [
+                                                    {
+                                                        "handler": "subroute",
+                                                        "routes": [route(["e.example"], proxy)],
+                                                    }
+                                                ],
+                                            )
+                                        ],
+                                    }
+                                ],
+                            ),
+                            route(
                                 ["*.home.example"],
                                 [
                                     {
