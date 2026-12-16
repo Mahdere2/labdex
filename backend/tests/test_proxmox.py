@@ -144,3 +144,22 @@ def test_matcher_ignores_addresses_shared_by_two_guests():
     ]
     links = match(entities)
     assert links == [(("d2", "docker_host", "d2"), ("pve", "vm", "3"), "runs_on")]
+
+
+def test_matcher_compares_ipv6_in_canonical_form():
+    entities = [
+        (
+            "pve",
+            CollectedEntity(kind="vm", external_id="1", name="a", attributes={"ips": ["fd00::21"]}),
+        ),
+        (
+            "h",
+            CollectedEntity(
+                kind="linux_host",
+                external_id="h",
+                name="x",
+                attributes={"address": "fd00:0:0:0::21"},
+            ),
+        ),
+    ]
+    assert match(entities) == [(("h", "linux_host", "h"), ("pve", "vm", "1"), "runs_on")]
