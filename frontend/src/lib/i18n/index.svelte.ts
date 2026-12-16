@@ -15,8 +15,17 @@ export const languages = [
 const catalogs: Record<string, Messages> = { en, de };
 const STORAGE_KEY = "labdex.locale";
 
+// Storage can be blocked (privacy settings, sandboxed frames); the UI must still load.
+function readStored(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 function detect(): string {
-  const stored = localStorage.getItem(STORAGE_KEY);
+  const stored = readStored();
   if (stored && stored in catalogs) return stored;
   for (const tag of navigator.languages ?? [navigator.language]) {
     const code = tag.toLowerCase().split("-")[0];
@@ -33,7 +42,11 @@ if (typeof document !== "undefined") document.documentElement.lang = i18n.locale
 
 export function setLocale(code: string) {
   i18n.locale = code in catalogs ? code : "en";
-  localStorage.setItem(STORAGE_KEY, i18n.locale);
+  try {
+    localStorage.setItem(STORAGE_KEY, i18n.locale);
+  } catch {
+    // Not persisted; the choice still applies to this page.
+  }
   document.documentElement.lang = i18n.locale;
 }
 

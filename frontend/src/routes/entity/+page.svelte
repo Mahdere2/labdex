@@ -184,7 +184,13 @@
 				<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('entity.history')}</h2>
 				<ul class="space-y-2 text-sm">
 					{#each detail.changes as c, i (i)}
-						<li>Scan {c.scan_id}: {t(`change.${c.kind}`)} {Object.keys(c.diff).join(', ')}</li>
+						<li>
+							{t('entity.history_entry', {
+								id: c.scan_id,
+								change: t(`change.${c.kind}`),
+								fields: Object.keys(c.diff).join(', ')
+							})}
+						</li>
 					{/each}
 				</ul>
 			</section>

@@ -33,7 +33,8 @@
     "notes": "Notes",
     "save": "Save",
     "saved": "Saved",
-    "history": "History"
+    "history": "History",
+    "history_entry": "Scan {id}: {change} {fields}"
   },
   "topology": {
     "title": "Topology",

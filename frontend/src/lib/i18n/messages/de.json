@@ -33,7 +33,8 @@
     "notes": "Eigene Notizen",
     "save": "Speichern",
     "saved": "Gespeichert",
-    "history": "Verlauf"
+    "history": "Verlauf",
+    "history_entry": "Scan {id}: {change} {fields}"
   },
   "topology": {
     "title": "Topologie",
