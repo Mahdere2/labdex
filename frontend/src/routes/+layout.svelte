@@ -1,6 +1,5 @@
 <script lang="ts">
 	import './layout.css';
-	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 	import { i18n, languages, setLocale, t } from '#lib/i18n/index.svelte.js';
@@ -15,7 +14,6 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
 	<title>Labdex</title>
 </svelte:head>
 
@@ -23,7 +21,10 @@
 	<header
 		class="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-zinc-800 px-4 py-3 sm:px-6"
 	>
-		<a href="/" class="text-lg font-semibold tracking-tight">Labdex</a>
+		<a href="/" class="flex items-center gap-2 text-lg font-semibold tracking-tight">
+			<img src="/favicon.svg" alt="" width="24" height="24" class="size-6" />
+			Labdex
+		</a>
 		<nav class="flex flex-wrap gap-1 text-sm">
 			{#each links as link (link.href)}
 				<a
