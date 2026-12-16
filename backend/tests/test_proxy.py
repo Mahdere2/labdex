@@ -7,6 +7,7 @@ from app.collectors.proxy import (
     traefik_domains,
 )
 from app.core.matcher import match
+from app.core.upstreams import _published_ports, _service_ports
 
 
 def _by_host(result):
@@ -254,3 +255,24 @@ def test_upstream_shared_by_two_containers_stays_unmatched():
         link for link in match([("h1", a), ("h2", b), ("t", d)]) if link[2] == "routes_to"
     ] == []
     assert d.attributes["proxy"]["upstreams"][0]["matched"] is None
+
+
+def test_loopback_only_ports_are_not_reachable_upstreams():
+    container = CollectedEntity(
+        kind="container",
+        external_id="c",
+        name="c",
+        attributes={
+            "network": {
+                "ports": ["127.0.0.1:8080->80/tcp", "::1:8081->81/tcp", "0.0.0.0:9000->9000/tcp"]
+            }
+        },
+    )
+    service = CollectedEntity(
+        kind="service",
+        external_id="s",
+        name="s",
+        attributes={"runtime": {"ports": ["127.0.0.53:53", "[::1]:631", "[::]:22", "*:80"]}},
+    )
+    assert _published_ports(container) == {9000}
+    assert _service_ports(service) == {22, 80}

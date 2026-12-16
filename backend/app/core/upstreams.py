@@ -53,22 +53,33 @@ class Index:
         return None if c in self._ambiguous else self._map.get(c)
 
 
+def _is_loopback(address: str) -> bool:
+    """True for 127.0.0.0/8, ::1 and 'localhost': nothing outside the host can reach those."""
+    address = address.strip().strip("[]").split("%", 1)[0]
+    if address.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return False
+
+
 def _published_ports(container: CollectedEntity) -> set[int]:
-    """'0.0.0.0:8080->80/tcp' -> {8080}"""
+    """'0.0.0.0:8080->80/tcp' -> {8080}; ports bound to loopback only are left out."""
     ports = set()
     for p in (container.attributes.get("network") or {}).get("ports") or []:
-        m = re.match(r"^.*:(\d+)->", p)
-        if m:
-            ports.add(int(m.group(1)))
+        m = re.match(r"^(.*):(\d+)->", p)
+        if m and not _is_loopback(m.group(1)):
+            ports.add(int(m.group(2)))
     return ports
 
 
 def _service_ports(service: CollectedEntity) -> set[int]:
-    """'0.0.0.0:53' / '[::]:53' -> {53}"""
+    """'0.0.0.0:53' / '[::]:53' -> {53}; ports bound to loopback only are left out."""
     ports = set()
     for p in (service.attributes.get("runtime") or {}).get("ports") or []:
-        tail = str(p).rsplit(":", 1)[-1]
-        if tail.isdigit():
+        address, _, tail = str(p).rpartition(":")
+        if tail.isdigit() and not _is_loopback(address):
             ports.add(int(tail))
     return ports
 
