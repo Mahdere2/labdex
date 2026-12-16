@@ -124,8 +124,15 @@ def topology(session: SessionDep) -> dict[str, Any]:
 
 
 @router.get("/scans")
-def list_scans(session: SessionDep, limit: int = 50) -> list[dict[str, Any]]:
+def list_scans(
+    session: SessionDep, limit: int = 50, include: int | None = None
+) -> list[dict[str, Any]]:
+    """Newest scans first. ``include`` adds an older scan (e.g. from a ?scan= link) at the end."""
     scans = list(session.exec(select(Scan).order_by(Scan.id.desc()).limit(min(limit, 500))))
+    if include is not None and all(s.id != include for s in scans):
+        extra = session.get(Scan, include)
+        if extra is not None:
+            scans.append(extra)
     counts = dict(
         session.exec(
             select(Change.scan_id, func.count())

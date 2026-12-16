@@ -37,7 +37,7 @@
 						<div class="text-emerald-400">+ {show(v)}</div>
 					{/each}
 					{#if !d.added?.length && !d.removed?.length}
-						<div class="text-zinc-500">{t('diff.reordered')}</div>
+						<div class="text-zinc-400">{t('diff.reordered')}</div>
 					{/if}
 				{:else}
 					<span class="text-red-400 line-through decoration-red-400/50">{show(d.old)}</span>

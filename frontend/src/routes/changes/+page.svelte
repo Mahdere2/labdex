@@ -17,16 +17,23 @@
 	const requested = $derived(Number(page.url.searchParams.get('scan')) || null);
 	const selected = $derived(scans.find((s) => s.id === requested) ?? scans[0] ?? null);
 
-	const loadScans = () => api.scans().then((s) => (scans = s));
+	const loadScans = () => api.scans(requested).then((s) => (scans = s));
 	$effect(() => {
 		loadScans();
+	});
+	$effect(() => {
 		api.schedule().then((s) => {
 			schedule = s;
 			interval = s.interval_hours;
 		});
 	});
 	$effect(() => {
-		if (selected) api.changes(selected.id).then((c) => (changes = c));
+		const id = selected?.id;
+		if (id === undefined) return;
+		// Drop a late answer for a scan that is no longer selected.
+		api.changes(id).then((c) => {
+			if (selected?.id === id) changes = c;
+		});
 	});
 
 	const date = (s: string) => new Date(s).toLocaleString(i18n.locale);

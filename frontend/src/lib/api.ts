@@ -81,7 +81,8 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ interval_hours }),
     }),
-  scans: () => request<Scan[]>("/scans"),
+  scans: (include?: number | null) =>
+    request<Scan[]>(include ? `/scans?include=${include}` : "/scans"),
   scan: () =>
     request<{ id: number; status: string }>("/scans", { method: "POST" }),
   saveNote: (id: number, markdown: string) =>

@@ -33,6 +33,17 @@ def test_scans_list_counts_changes(client):
     assert scans[0]["changes"] > 0  # the first demo scan adds everything
 
 
+def test_scans_list_includes_an_older_scan(client):
+    first = client.get("/api/scans").json()[0]["id"]
+    client.post("/api/scans")
+    client.post("/api/scans")
+    ids = [s["id"] for s in client.get("/api/scans", params={"limit": 1}).json()]
+    assert first not in ids
+    ids = [s["id"] for s in client.get("/api/scans", params={"limit": 1, "include": first}).json()]
+    assert ids[-1] == first and len(ids) == 2
+    assert len(client.get("/api/scans", params={"limit": 1, "include": 9999}).json()) == 1
+
+
 def test_schedule_can_be_changed(client):
     assert client.get("/api/schedule").json() == {"interval_hours": 0, "next_run": None}
     r = client.put("/api/schedule", json={"interval_hours": 6})
