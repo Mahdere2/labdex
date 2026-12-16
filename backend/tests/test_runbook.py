@@ -31,7 +31,7 @@ def test_runbook_content(client):
 
 def test_start_order_follows_cross_project_dependencies(session):
     from app.core.runbook import Inventory, _start_order
-    from app.models import Entity, Relation, Scan
+    from app.models import Entity, EntitySnapshot, Relation, Scan
 
     scan = Scan(status="ok")
     session.add(scan)
@@ -40,6 +40,8 @@ def test_start_order_follows_cross_project_dependencies(session):
     def entity(kind, name):
         e = Entity(source="t", kind=kind, external_id=name, name=name, last_seen_scan=scan.id)
         session.add(e)
+        session.commit()
+        session.add(EntitySnapshot(entity_id=e.id, scan_id=scan.id, attributes={}, hash=""))
         session.commit()
         return e
 

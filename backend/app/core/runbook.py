@@ -30,8 +30,10 @@ class Inventory:
             select(Scan).where(Scan.status != "running").order_by(Scan.id.desc())
         ).first()
         scan_id = self.scan.id if self.scan else -1
+        # Membership by snapshot: `last_seen_scan` can point to a scan that finished later.
+        in_scan = select(EntitySnapshot.entity_id).where(EntitySnapshot.scan_id == scan_id)
         self.entities = {
-            e.id: e for e in session.exec(select(Entity).where(Entity.last_seen_scan == scan_id))
+            e.id: e for e in session.exec(select(Entity).where(Entity.id.in_(in_scan)))
         }
         self.attributes: dict[int, dict[str, Any]] = {
             s.entity_id: s.attributes
