@@ -32,6 +32,7 @@ def test_hosts_from_rule():
     assert hosts_from_rule("HostRegexp(`{sub:[a-z]+}.example`)") == []
     assert hosts_from_rule('Host("d.example")') == ["d.example"]
     assert hosts_from_rule("!(Path(`/)`) || Host(`private.example`))") == []
+    assert hosts_from_rule(r'!(Path("/\"))") || Host("private.example"))') == []
     assert hosts_from_rule("PathPrefix(`/`) && !Host(`private.example`)") == []
     assert hosts_from_rule("Host(`a.example`) && !(Host(`b.example`) || Host(`c.example`))") == [
         "a.example"

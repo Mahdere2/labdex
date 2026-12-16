@@ -143,11 +143,16 @@ def _negated_spans(rule: str) -> list[tuple[int, int]]:
     """Index ranges of `!Host(...)` and `!( ... )` groups: hosts in there are excluded, not served."""
     spans = []
     for m in re.finditer(r"!\s*(?:Host\s*)?\(", rule):
-        depth, end, quote = 0, len(rule), ""
+        depth, end, quote, escaped = 0, len(rule), "", False
         for i in range(m.end() - 1, len(rule)):
             c = rule[i]
-            if quote:  # parentheses inside `...` or "..." arguments do not count
-                quote = "" if c == quote else quote
+            if escaped:  # character after a backslash inside a "..." Go string literal
+                escaped = False
+            elif quote:  # parentheses inside `...` or "..." arguments do not count
+                if quote == '"' and c == "\\":
+                    escaped = True
+                elif c == quote:
+                    quote = ""
             elif c in '`"':
                 quote = c
             elif c in "()":
