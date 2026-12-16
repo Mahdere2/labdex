@@ -1,34 +1,68 @@
 <script lang="ts">
-	import { api, type Change, type Scan } from '#lib/api.js';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { api, type Change, type Scan, type ScheduleInfo } from '#lib/api.js';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
+	import DiffView from '#lib/components/DiffView.svelte';
 
+	let scans = $state<Scan[]>([]);
 	let changes = $state<Change[]>([]);
-	let lastScan = $state<Scan | null>(null);
 	let scanning = $state(false);
+	let schedule = $state<ScheduleInfo | null>(null);
+	let interval = $state(0);
+	let saved = $state(false);
+	let error = $state('');
 
-	const load = () =>
-		Promise.all([api.changes(), api.scans()]).then(([c, s]) => {
-			changes = c;
-			lastScan = s[0] ?? null;
-		});
+	// ?scan=<id> picks a scan; without it the newest one is shown.
+	const requested = $derived(Number(page.url.searchParams.get('scan')) || null);
+	const selected = $derived(scans.find((s) => s.id === requested) ?? scans[0] ?? null);
+
+	const loadScans = () => api.scans().then((s) => (scans = s));
 	$effect(() => {
-		load();
+		loadScans();
+		api.schedule().then((s) => {
+			schedule = s;
+			interval = s.interval_hours;
+		});
 	});
+	$effect(() => {
+		if (selected) api.changes(selected.id).then((c) => (changes = c));
+	});
+
+	const date = (s: string) => new Date(s).toLocaleString(i18n.locale);
+
+	function pick(event: Event) {
+		const id = Number((event.currentTarget as HTMLSelectElement).value);
+		goto(id === scans[0]?.id ? '?' : `?scan=${id}`, { reset: false });
+	}
 
 	async function scan() {
 		scanning = true;
 		try {
 			await api.scan();
-			await load();
+			await loadScans();
+			await goto('?', { reset: false });
 		} finally {
 			scanning = false;
+		}
+	}
+
+	async function saveSchedule(event: SubmitEvent) {
+		event.preventDefault();
+		error = '';
+		try {
+			schedule = await api.saveSchedule(interval);
+			saved = true;
+			setTimeout(() => (saved = false), 1500);
+		} catch (e) {
+			error = String(e);
 		}
 	}
 
 	const color = { added: 'text-emerald-400', removed: 'text-red-400', modified: 'text-amber-400' };
 </script>
 
-<div class="mb-6 flex items-center justify-between">
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
 	<h1 class="text-2xl font-semibold">{t('changes.title')}</h1>
 	<button
 		onclick={scan}
@@ -38,37 +72,82 @@
 	>
 </div>
 
-{#if lastScan && lastScan.errors.length}
-	<div class="mb-4 rounded-lg border border-red-900 bg-red-950/40 p-3 text-sm">
-		<p class="font-medium text-red-300">
-			{t(lastScan.status === 'failed' ? 'changes.scan_failed' : 'changes.scan_partial', {
-				id: lastScan.id
-			})}
-		</p>
-		<ul class="mt-1 font-mono text-xs text-red-200">
-			{#each lastScan.errors as err, i (i)}<li>{err}</li>{/each}
+<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
+	<div>
+		{#if scans.length}
+			<label class="mb-4 flex items-center gap-3 text-sm">
+				<span class="text-zinc-400">{t('changes.scan_label')}</span>
+				<select
+					value={selected?.id}
+					onchange={pick}
+					class="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1"
+				>
+					{#each scans as s, i (s.id)}
+						<option value={s.id}
+							>{t('changes.scan_option', {
+								id: s.id,
+								date: date(s.started_at),
+								count: s.changes
+							})}{i === 0 ? ` (${t('changes.latest')})` : ''}</option
+						>
+					{/each}
+				</select>
+			</label>
+		{/if}
+
+		{#if selected && selected.errors.length}
+			<div class="mb-4 rounded-lg border border-red-900 bg-red-950/40 p-3 text-sm">
+				<p class="font-medium text-red-300">
+					{t(selected.status === 'failed' ? 'changes.scan_failed' : 'changes.scan_partial', {
+						id: selected.id
+					})}
+				</p>
+				<ul class="mt-1 font-mono text-xs text-red-200">
+					{#each selected.errors as err, i (i)}<li>{err}</li>{/each}
+				</ul>
+			</div>
+		{/if}
+
+		<ul class="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+			{#each changes as c, i (i)}
+				<li class="p-3 text-sm">
+					<span class="mr-2 font-medium {color[c.kind]}">{t(`change.${c.kind}`)}</span>
+					<a href="/entity/?id={c.entity.id}" class="hover:underline">{c.entity.name}</a>
+					{#if c.kind === 'modified'}
+						<div class="mt-2 ml-6"><DiffView diff={c.diff} /></div>
+					{/if}
+				</li>
+			{:else}
+				<li class="p-3 text-sm text-zinc-400">{t('changes.none')}</li>
+			{/each}
 		</ul>
 	</div>
-{:else if lastScan}
-	<p class="mb-4 text-sm text-zinc-400">
-		{t('changes.last_scan', {
-			date: new Date(lastScan.started_at).toLocaleString(i18n.locale)
-		})}
-	</p>
-{/if}
 
-<ul class="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
-	{#each changes as c, i (i)}
-		<li class="p-3 text-sm">
-			<span class="mr-2 font-medium {color[c.kind]}">{t(`change.${c.kind}`)}</span>
-			<a href="/entity/?id={c.entity.id}" class="hover:underline">{c.entity.name}</a>
-			{#each Object.entries(c.diff) as [field, d] (field)}
-				<div class="mt-1 ml-6 font-mono text-xs text-zinc-400">
-					{field}: {JSON.stringify(d.old)} → {JSON.stringify(d.new)}
-				</div>
-			{/each}
-		</li>
-	{:else}
-		<li class="p-3 text-sm text-zinc-400">{t('changes.none')}</li>
-	{/each}
-</ul>
+	<section class="h-fit rounded-lg border border-zinc-800 p-4">
+		<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('schedule.title')}</h2>
+		<form onsubmit={saveSchedule} class="flex items-end gap-2">
+			<label class="flex-1 text-sm">
+				<span class="mb-1 block text-zinc-400">{t('schedule.interval')}</span>
+				<input
+					type="number"
+					min="0"
+					max="720"
+					step="0.5"
+					bind:value={interval}
+					class="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1"
+				/>
+			</label>
+			<button class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm"
+				>{saved ? t('schedule.saved') : t('schedule.save')}</button
+			>
+		</form>
+		{#if error}<p class="mt-2 text-sm text-red-400">{error}</p>{/if}
+		{#if schedule}
+			<p class="mt-3 text-sm text-zinc-400">
+				{schedule.next_run
+					? t('schedule.next_run', { date: date(schedule.next_run) })
+					: t('schedule.off')}
+			</p>
+		{/if}
+	</section>
+</div>

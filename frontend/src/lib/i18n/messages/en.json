@@ -13,13 +13,15 @@
     "empty": "No data yet. Start a scan under \"Changes\"."
   },
   "changes": {
-    "title": "Changes since the last scan",
+    "title": "Changes",
     "scan_now": "Scan now",
     "scanning": "Scanning…",
     "scan_failed": "Scan {id} failed",
     "scan_partial": "Scan {id} partly failed",
-    "last_scan": "Last scan: {date}",
-    "none": "No changes."
+    "none": "No changes.",
+    "scan_label": "Scan",
+    "scan_option": "Scan {id} · {date} · {count} changes",
+    "latest": "latest"
   },
   "change": {
     "added": "added",
@@ -36,7 +38,7 @@
     "save": "Save",
     "saved": "Saved",
     "history": "History",
-    "history_entry": "Scan {id}: {change} {fields}"
+    "history_scan": "Scan {id} · {date}"
   },
   "topology": {
     "title": "Topology",
@@ -184,5 +186,16 @@
     "traefik": "Traefik",
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
+  },
+  "schedule": {
+    "title": "Scheduled scans",
+    "interval": "Scan every (hours, 0 = off)",
+    "next_run": "Next scan: {date}",
+    "off": "Scheduled scans are off.",
+    "save": "Save",
+    "saved": "Saved"
+  },
+  "diff": {
+    "reordered": "same items, new order"
   }
 }

@@ -1,0 +1,42 @@
+from app.core.diff import diff_attributes
+
+
+def test_diff_follows_items_by_key_and_lists_added_removed():
+    old = {
+        "network": {"ports": ["0.0.0.0:80->80/tcp"]},
+        "storage": {"binds": [{"source": "/srv/a", "target": "/data", "read_only": False}]},
+        "files": [{"path": "/srv/x/compose.yaml", "content": "a: 1\nb: 2\n"}],
+    }
+    new = {
+        "network": {"ports": ["0.0.0.0:80->80/tcp", "0.0.0.0:443->443/tcp"]},
+        "storage": {"binds": [{"source": "/srv/b", "target": "/data", "read_only": False}]},
+        "files": [{"path": "/srv/x/compose.yaml", "content": "a: 1\nb: 3\n"}],
+    }
+    d = diff_attributes(old, new)
+    assert d["network.ports"]["added"] == ["0.0.0.0:443->443/tcp"]
+    assert d["network.ports"]["removed"] == []
+    assert d["storage.binds[/data].source"] == {"old": "/srv/a", "new": "/srv/b"}
+    lines = d["files[/srv/x/compose.yaml].content"]["lines"]
+    assert "-b: 2" in lines and "+b: 3" in lines
+
+
+def test_diff_item_added_or_removed():
+    d = diff_attributes(
+        {"files": [{"path": "/a", "content": "x"}]},
+        {"files": [{"path": "/a", "content": "x"}, {"path": "/b", "content": "y"}]},
+    )
+    assert d == {"files[/b]": {"old": None, "new": {"path": "/b", "content": "y"}}}
+
+
+def test_scans_list_counts_changes(client):
+    scans = client.get("/api/scans").json()
+    assert scans[0]["changes"] > 0  # the first demo scan adds everything
+
+
+def test_schedule_can_be_changed(client):
+    assert client.get("/api/schedule").json() == {"interval_hours": 0, "next_run": None}
+    r = client.put("/api/schedule", json={"interval_hours": 6})
+    assert r.json()["interval_hours"] == 6
+    assert r.json()["next_run"] is not None
+    assert client.put("/api/schedule", json={"interval_hours": -1}).status_code == 422
+    assert client.put("/api/schedule", json={"interval_hours": 0}).json()["next_run"] is None
