@@ -1,5 +1,6 @@
 # --- UI ---
-FROM node:22-alpine AS ui
+# The UI is plain static files, so it is built once on the build machine, not under emulation.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -8,7 +9,7 @@ RUN npm run build
 
 # --- App ---
 FROM python:3.13-slim
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./backend/
 RUN cd backend && uv sync --frozen --no-dev --no-install-project

@@ -2,7 +2,8 @@
 # For other Docker hosts, run only the socket-proxy service there and add it to config.yaml.
 services:
   labdex:
-    build: .                             # prebuilt image will follow
+    image: ghcr.io/darknesshyper/labdex:main     # newest build from main; pin a version (e.g. :0.2) once released
+    # build: .                                   # build from source instead
     ports:
       - "8000:8000"
     volumes:

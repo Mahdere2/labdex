@@ -21,9 +21,10 @@ Your own notes on every service survive every scan.
 ## Quick start (demo data)
 
 ```bash
-docker build -t labdex .
-docker run --rm -p 8000:8000 -e LABDEX_DEMO=1 labdex
+docker run --rm -p 8000:8000 -e LABDEX_DEMO=1 ghcr.io/darknesshyper/labdex:main
 ```
+
+Images are built for `linux/amd64` and `linux/arm64` (e.g. Raspberry Pi 4/5). Tags: `main` follows the main branch, `X.Y.Z` / `X.Y` are releases, `latest` is the newest release, `sha-…` pins a single commit. To build it yourself: `docker build -t labdex .`
 
 Open http://localhost:8000.
 
