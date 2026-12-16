@@ -1,6 +1,6 @@
 def test_demo_topology_and_notes(client):
     topo = client.get("/api/topology").json()
-    assert len(topo["nodes"]) == 17
+    assert len(topo["nodes"]) == 18
     assert len(topo["edges"]) == 18
 
     entity = next(n for n in topo["nodes"] if n["name"] == "vaultwarden")

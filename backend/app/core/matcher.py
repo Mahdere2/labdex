@@ -2,23 +2,20 @@
 
 from __future__ import annotations
 
-import ipaddress
+from collections.abc import Iterable
 
 from app.collectors.base import CollectedEntity
+from app.core.upstreams import norm as _norm
+from app.core.upstreams import resolve as resolve_upstreams
 
 # (source name, kind, external_id)
 GlobalKey = tuple[str, str, str]
 
 
-def _norm(value: str) -> str:
-    """Canonical form, so '2001:db8:0:0::1' and '2001:db8::1' or 'Host' and 'host' compare equal."""
-    try:
-        return str(ipaddress.ip_address(value.strip()))
-    except ValueError:
-        return value.strip().lower()
-
-
-def match(entities: list[tuple[str, CollectedEntity]]) -> list[tuple[GlobalKey, GlobalKey, str]]:
+def match(
+    entities: list[tuple[str, CollectedEntity]],
+    relations: Iterable[tuple[GlobalKey, GlobalKey, str]] = (),
+) -> list[tuple[GlobalKey, GlobalKey, str]]:
     guests: dict[str, GlobalKey] = {}
     ambiguous: set[str] = set()
     for source, e in entities:
@@ -53,4 +50,5 @@ def match(entities: list[tuple[str, CollectedEntity]]) -> list[tuple[GlobalKey, 
         guest = next((guests[c] for c in candidates if c in guests), None)
         if guest:
             links.append(((source, e.kind, e.external_id), guest, "runs_on"))
-    return links
+    # Domains -> containers/services; uses the runs_on links found so far.
+    return links + resolve_upstreams(entities, [*relations, *links])

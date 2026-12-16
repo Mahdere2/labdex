@@ -1,0 +1,256 @@
+from app.collectors.base import CollectedEntity
+from app.collectors.proxy import (
+    caddy_domains,
+    hosts_from_rule,
+    npm_domains,
+    split_upstream,
+    traefik_domains,
+)
+from app.core.matcher import match
+
+
+def _by_host(result):
+    return {e.external_id: e.attributes for e in result.entities}
+
+
+def test_split_upstream():
+    assert split_upstream("http://immich:2283") == {
+        "url": "http://immich:2283",
+        "host": "immich",
+        "port": 2283,
+    }
+    assert split_upstream("https://nas.lan")["port"] == 443
+    assert split_upstream("10.0.0.5:8080")["host"] == "10.0.0.5"
+    assert split_upstream("{http.request.host}:80")["host"] is None
+
+
+def test_hosts_from_rule():
+    rule = "Host(`a.example`) || (Host(`b.example`, `c.example`) && PathPrefix(`/x`))"
+    assert hosts_from_rule(rule) == ["a.example", "b.example", "c.example"]
+    assert hosts_from_rule("HostRegexp(`{sub:[a-z]+}.example`)") == []
+
+
+TRAEFIK_ROUTERS = [
+    {
+        "name": "immich@docker",
+        "provider": "docker",
+        "rule": "Host(`photos.home.example`)",
+        "service": "immich",
+        "entryPoints": ["websecure"],
+        "tls": {"certResolver": "le"},
+    },
+    {
+        "name": "immich-http@docker",
+        "provider": "docker",
+        "rule": "Host(`photos.home.example`)",
+        "service": "immich",
+        "entryPoints": ["web"],
+    },
+    {
+        "name": "api@internal",
+        "provider": "internal",
+        "rule": "Host(`traefik.home.example`)",
+        "service": "api@internal",
+    },
+    {
+        "name": "nas@file",
+        "provider": "file",
+        "rule": "Host(`nas.home.example`)",
+        "service": "nas@file",
+        "entryPoints": ["websecure"],
+        "tls": {},
+    },
+]
+TRAEFIK_SERVICES = [
+    {"name": "immich@docker", "loadBalancer": {"servers": [{"url": "http://172.18.0.5:2283"}]}},
+    {"name": "nas@file", "loadBalancer": {"servers": [{"url": "http://10.0.10.50:5000"}]}},
+    {"name": "api@internal"},
+]
+
+
+def test_traefik_merges_routers_per_host_and_skips_internal():
+    domains = _by_host(traefik_domains(TRAEFIK_ROUTERS, TRAEFIK_SERVICES))
+    assert set(domains) == {"photos.home.example", "nas.home.example"}
+    photos = domains["photos.home.example"]
+    assert photos["proxy"]["type"] == "traefik"
+    assert photos["proxy"]["entry_points"] == ["websecure", "web"]
+    assert [u["url"] for u in photos["proxy"]["upstreams"]] == ["http://172.18.0.5:2283"]
+    assert photos["tls"]["https"] is True
+
+
+def test_npm_one_domain_per_name_with_certificate():
+    hosts = [
+        {
+            "domain_names": ["vault.home.example", "pw.home.example"],
+            "forward_scheme": "http",
+            "forward_host": "vaultwarden",
+            "forward_port": 80,
+            "certificate_id": 3,
+            "ssl_forced": True,
+            "enabled": True,
+            "certificate": {
+                "nice_name": "vault.home.example",
+                "provider": "letsencrypt",
+                "expires_on": "2027-03-01 10:00:00",
+            },
+        }
+    ]
+    domains = _by_host(npm_domains(hosts))
+    assert set(domains) == {"vault.home.example", "pw.home.example"}
+    vault = domains["vault.home.example"]
+    assert vault["proxy"]["upstreams"][0] == {
+        "url": "http://vaultwarden:80",
+        "host": "vaultwarden",
+        "port": 80,
+    }
+    assert vault["tls"] == {
+        "https": True,
+        "certificate": "vault.home.example",
+        "provider": "letsencrypt",
+        "expires_on": "2027-03-01 10:00:00",
+        "forced": True,
+    }
+
+
+def test_caddy_reads_caddyfile_style_subroutes():
+    # Shape produced by `caddy adapt` for: photos.home.example { reverse_proxy immich:2283 }
+    config = {
+        "apps": {
+            "http": {
+                "servers": {
+                    "srv0": {
+                        "listen": [":443"],
+                        "routes": [
+                            {
+                                "match": [{"host": ["photos.home.example"]}],
+                                "handle": [
+                                    {
+                                        "handler": "subroute",
+                                        "routes": [
+                                            {
+                                                "handle": [
+                                                    {
+                                                        "handler": "reverse_proxy",
+                                                        "upstreams": [{"dial": "immich:2283"}],
+                                                    }
+                                                ]
+                                            }
+                                        ],
+                                    }
+                                ],
+                                "terminal": True,
+                            },
+                            {
+                                "match": [{"host": ["*.home.example"]}],
+                                "handle": [
+                                    {"handler": "reverse_proxy", "upstreams": [{"dial": "x:1"}]}
+                                ],
+                            },
+                        ],
+                    }
+                }
+            }
+        }
+    }
+    domains = _by_host(caddy_domains(config))
+    assert set(domains) == {"photos.home.example"}
+    photos = domains["photos.home.example"]
+    assert photos["proxy"]["upstreams"] == [{"url": "immich:2283", "host": "immich", "port": 2283}]
+    assert photos["tls"]["https"] is True
+
+
+def _domain(host, *urls):
+    return CollectedEntity(
+        kind="domain",
+        external_id=host,
+        name=host,
+        attributes={"proxy": {"upstreams": [split_upstream(u) for u in urls]}},
+    )
+
+
+def test_upstreams_resolve_to_containers_services_and_guests():
+    immich = CollectedEntity(
+        kind="container",
+        external_id="immich-server",
+        name="immich-server",
+        attributes={
+            "network": {"ports": ["0.0.0.0:2283->2283/tcp"], "ips": ["172.18.0.5"]},
+            "compose": {"service": "immich-server"},
+        },
+    )
+    entities = [
+        (
+            "d",
+            CollectedEntity(
+                kind="docker_host",
+                external_id="docker-01",
+                name="docker-01",
+                attributes={"address": "10.0.10.21"},
+            ),
+        ),
+        ("d", immich),
+        (
+            "s",
+            CollectedEntity(
+                kind="linux_host",
+                external_id="adguard",
+                name="adguard",
+                attributes={"address": "10.0.10.2"},
+            ),
+        ),
+        (
+            "s",
+            CollectedEntity(
+                kind="service",
+                external_id="adguard/AdGuardHome.service",
+                name="AdGuardHome",
+                attributes={"runtime": {"ports": ["0.0.0.0:3000"]}},
+            ),
+        ),
+        (
+            "p",
+            CollectedEntity(
+                kind="vm", external_id="103", name="nas", attributes={"ips": ["10.0.10.50"]}
+            ),
+        ),
+        ("t", _domain("by-ip.example", "http://172.18.0.5:2283")),
+        ("t", _domain("by-name.example", "http://immich-server:2283")),
+        ("t", _domain("by-port.example", "http://10.0.10.21:2283")),
+        ("t", _domain("dns.example", "http://10.0.10.2:3000")),
+        ("t", _domain("nas.example", "http://10.0.10.50:5000")),
+        ("t", _domain("unknown.example", "http://192.168.99.9:80")),
+    ]
+    relations = [
+        (("d", "container", "immich-server"), ("d", "docker_host", "docker-01"), "runs_on"),
+        (
+            ("s", "service", "adguard/AdGuardHome.service"),
+            ("s", "linux_host", "adguard"),
+            "runs_on",
+        ),
+    ]
+    links = {(f[2], t[2]) for f, t, rel in match(entities, relations) if rel == "routes_to"}
+    assert links == {
+        ("by-ip.example", "immich-server"),
+        ("by-name.example", "immich-server"),
+        ("by-port.example", "immich-server"),
+        ("dns.example", "adguard/AdGuardHome.service"),
+        ("nas.example", "103"),
+    }
+    unknown = next(e for _, e in entities if e.external_id == "unknown.example")
+    assert unknown.attributes["proxy"]["upstreams"][0]["matched"] is None
+    dns = next(e for _, e in entities if e.external_id == "dns.example")
+    assert dns.attributes["proxy"]["upstreams"][0]["matched"] == "AdGuardHome"
+
+
+def test_upstream_shared_by_two_containers_stays_unmatched():
+    a = CollectedEntity(
+        kind="container", external_id="a", name="a", attributes={"network": {"ips": ["172.18.0.5"]}}
+    )
+    b = CollectedEntity(
+        kind="container", external_id="b", name="b", attributes={"network": {"ips": ["172.18.0.5"]}}
+    )
+    d = _domain("x.example", "http://172.18.0.5:80")
+    assert [
+        link for link in match([("h1", a), ("h2", b), ("t", d)]) if link[2] == "routes_to"
+    ] == []
+    assert d.attributes["proxy"]["upstreams"][0]["matched"] is None

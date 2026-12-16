@@ -14,7 +14,7 @@ def test_first_scan_adds_everything(session):
     scan = run_scan(session, DEMO)
     assert scan.status == "ok"
     entities = session.exec(select(Entity)).all()
-    assert len(entities) == 17
+    assert len(entities) == 18
     changes = session.exec(select(Change).where(Change.scan_id == scan.id)).all()
     assert {c.kind for c in changes} == {"added"}
     assert len(session.exec(select(Relation)).all()) == 18
@@ -45,7 +45,9 @@ def test_second_scan_detects_modified_and_removed(session, tmp_path: Path):
     assert by_name["traefik"].diff == {
         "image.reference": {"old": "traefik:v3.2", "new": "traefik:v3.3"}
     }
-    assert len(rows) == 2
+    # The domain that pointed at vaultwarden now has an upstream nobody answers.
+    assert by_name["vault.home.example"].kind == "modified"
+    assert len(rows) == 3
 
 
 def test_failing_source_does_not_mark_entities_removed(session):

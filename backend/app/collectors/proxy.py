@@ -1,0 +1,250 @@
+"""Reverse proxies: Traefik, Nginx Proxy Manager and Caddy.
+
+Each collector turns the proxy's configuration into one `domain` entity per hostname. The
+upstreams stay as URLs here; the matcher later links them to the container, service or guest
+that actually answers (see app.core.upstreams).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, ClassVar
+from urllib.parse import urlsplit
+
+import requests
+
+from app.collectors.base import CollectedEntity, CollectResult
+from app.config import SourceConfig
+
+TIMEOUT = 10
+
+
+def split_upstream(url: str) -> dict[str, Any]:
+    """'http://immich:2283' or 'immich:2283' -> {'url', 'host', 'port'}; default ports by scheme."""
+    if "{" in url:  # Caddy placeholders resolve per request; nothing to match statically
+        return {"url": url, "host": None, "port": None}
+    raw = url if "://" in url else f"//{url}"
+    try:
+        parts = urlsplit(raw)
+        port = parts.port
+    except ValueError:  # placeholders like {upstream}, unix sockets, garbage
+        return {"url": url, "host": None, "port": None}
+    if port is None and parts.scheme in ("http", "https"):
+        port = 443 if parts.scheme == "https" else 80
+    return {"url": url, "host": parts.hostname, "port": port}
+
+
+class _Domains:
+    """Collects attributes per hostname; several routers or routes may serve the same host."""
+
+    def __init__(self, proxy_type: str):
+        self.proxy_type = proxy_type
+        self.items: dict[str, dict[str, Any]] = {}
+
+    def add(self, host: str, *, upstreams: list[str], tls: dict[str, Any], **proxy: Any) -> None:
+        host = host.strip().lower()
+        if not host:
+            return
+        entry = self.items.setdefault(
+            host,
+            {"proxy": {"type": self.proxy_type, "upstreams": []}, "tls": {"https": False}},
+        )
+        for key, value in proxy.items():
+            if isinstance(value, list):
+                merged = entry["proxy"].setdefault(key, [])
+                merged += [v for v in value if v not in merged]
+            elif value is not None:
+                entry["proxy"].setdefault(key, value)
+        known = {u["url"] for u in entry["proxy"]["upstreams"]}
+        for url in upstreams:
+            if url not in known:
+                entry["proxy"]["upstreams"].append(split_upstream(url))
+                known.add(url)
+        entry["tls"]["https"] = entry["tls"]["https"] or bool(tls.get("https"))
+        for key, value in tls.items():
+            if key != "https" and value is not None:
+                entry["tls"].setdefault(key, value)
+
+    def result(self) -> CollectResult:
+        return CollectResult(
+            entities=[
+                CollectedEntity(kind="domain", external_id=host, name=host, attributes=attrs)
+                for host, attrs in sorted(self.items.items())
+            ]
+        )
+
+
+def _session(source: SourceConfig) -> requests.Session:
+    s = requests.Session()
+    s.verify = source.options.get("verify_ssl", True)
+    if source.options.get("username"):
+        s.auth = (source.options["username"], source.options.get("password", ""))
+    return s
+
+
+def _get(session: requests.Session, url: str) -> Any:
+    r = session.get(url, timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
+
+# --- Traefik -------------------------------------------------------------------------------
+
+HOST_RULE = re.compile(r"\bHost\(([^)]*)\)")
+
+
+def hosts_from_rule(rule: str) -> list[str]:
+    """'Host(`a.example`) || Host(`b.example`, `c.example`)' -> all three. HostRegexp is skipped."""
+    return [h for args in HOST_RULE.findall(rule or "") for h in re.findall(r"`([^`]+)`", args)]
+
+
+def traefik_domains(routers: list[dict], services: list[dict]) -> CollectResult:
+    servers = {
+        s["name"]: [srv["url"] for srv in (s.get("loadBalancer") or {}).get("servers") or []]
+        for s in services
+    }
+    domains = _Domains("traefik")
+    for r in routers:
+        service = r.get("service", "")
+        provider = r.get("provider", "")
+        if "@" not in service and provider:
+            service = f"{service}@{provider}"
+        if provider == "internal" or service.endswith("@internal"):
+            continue  # dashboard, API, redirect-only routers
+        for host in hosts_from_rule(r.get("rule", "")):
+            domains.add(
+                host,
+                upstreams=servers.get(service, []),
+                tls={"https": bool(r.get("tls"))},
+                router=r.get("name"),
+                service=service,
+                entry_points=r.get("entryPoints") or [],
+            )
+    return domains.result()
+
+
+class TraefikCollector:
+    """Reads Traefik's API (`api.insecure` or behind basic auth). Read-only by design."""
+
+    type: ClassVar[str] = "traefik"
+
+    def collect(self, source: SourceConfig) -> CollectResult:
+        base = source.options["url"].rstrip("/")
+        s = _session(source)
+        return traefik_domains(
+            _get(s, f"{base}/api/http/routers"), _get(s, f"{base}/api/http/services")
+        )
+
+    def test_connection(self, source: SourceConfig) -> bool:
+        return bool(_get(_session(source), f"{source.options['url'].rstrip('/')}/api/version"))
+
+
+# --- Nginx Proxy Manager -------------------------------------------------------------------
+
+
+def npm_domains(proxy_hosts: list[dict]) -> CollectResult:
+    domains = _Domains("nginx_proxy_manager")
+    for h in proxy_hosts:
+        cert = h.get("certificate") or {}
+        upstream = f"{h.get('forward_scheme', 'http')}://{h['forward_host']}:{h['forward_port']}"
+        for host in h.get("domain_names") or []:
+            domains.add(
+                host,
+                upstreams=[upstream],
+                tls={
+                    "https": bool(h.get("certificate_id")),
+                    "certificate": cert.get("nice_name"),
+                    "provider": cert.get("provider"),
+                    "expires_on": cert.get("expires_on"),
+                    "forced": bool(h.get("ssl_forced")),
+                },
+                active=bool(h.get("enabled", True)),
+            )
+    return domains.result()
+
+
+class NpmCollector:
+    """Nginx Proxy Manager. Use a dedicated user whose only permission is 'view' on proxy hosts
+    and certificates; the API has no read-only token of its own."""
+
+    type: ClassVar[str] = "nginx_proxy_manager"
+
+    def _login(self, source: SourceConfig) -> tuple[requests.Session, str]:
+        base = source.options["url"].rstrip("/")
+        s = requests.Session()
+        s.verify = source.options.get("verify_ssl", True)
+        r = s.post(
+            f"{base}/api/tokens",
+            json={"identity": source.options["email"], "secret": source.options["password"]},
+            timeout=TIMEOUT,
+        )
+        r.raise_for_status()
+        token = r.json().get("token")
+        if not token:
+            raise RuntimeError("NPM login needs a second factor; use an account without 2FA")
+        s.headers["Authorization"] = f"Bearer {token}"
+        return s, base
+
+    def collect(self, source: SourceConfig) -> CollectResult:
+        s, base = self._login(source)
+        return npm_domains(_get(s, f"{base}/api/nginx/proxy-hosts?expand=certificate"))
+
+    def test_connection(self, source: SourceConfig) -> bool:
+        return bool(self._login(source))
+
+
+# --- Caddy ---------------------------------------------------------------------------------
+
+
+def _caddy_upstreams(handlers: list[dict]) -> list[str]:
+    dials = []
+    for h in handlers or []:
+        if h.get("handler") == "reverse_proxy":
+            dials += [u["dial"] for u in h.get("upstreams") or [] if u.get("dial")]
+        elif h.get("handler") == "subroute":
+            for route in h.get("routes") or []:
+                dials += _caddy_upstreams(route.get("handle"))
+    return dials
+
+
+def _caddy_hosts(route: dict) -> list[str]:
+    return [h for m in route.get("match") or [] for h in m.get("host") or []]
+
+
+def _caddy_walk(
+    domains: _Domains, routes: list[dict], hosts: list[str], tls: bool, server: str
+) -> None:
+    for route in routes or []:
+        route_hosts = _caddy_hosts(route) or hosts
+        upstreams = _caddy_upstreams(route.get("handle"))
+        for host in route_hosts if upstreams else []:
+            if "*" not in host:
+                domains.add(host, upstreams=upstreams, tls={"https": tls}, server=server)
+        # Caddyfile site blocks nest host matchers inside subroutes.
+        for h in route.get("handle") or []:
+            if h.get("handler") == "subroute":
+                _caddy_walk(domains, h.get("routes"), route_hosts, tls, server)
+
+
+def caddy_domains(config: dict) -> CollectResult:
+    domains = _Domains("caddy")
+    servers = (((config or {}).get("apps") or {}).get("http") or {}).get("servers") or {}
+    for name, server in servers.items():
+        tls = any(addr.endswith(":443") for addr in server.get("listen") or [])
+        _caddy_walk(domains, server.get("routes"), [], tls, name)
+    return domains.result()
+
+
+class CaddyCollector:
+    """Reads Caddy's admin API (`GET /config/`). That API can also change the config, so only
+    expose it on a private network; Labdex only ever sends GET."""
+
+    type: ClassVar[str] = "caddy"
+
+    def collect(self, source: SourceConfig) -> CollectResult:
+        return caddy_domains(_get(_session(source), f"{source.options['url'].rstrip('/')}/config/"))
+
+    def test_connection(self, source: SourceConfig) -> bool:
+        return isinstance(
+            _get(_session(source), f"{source.options['url'].rstrip('/')}/config/"), dict
+        )

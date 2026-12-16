@@ -45,7 +45,7 @@ def run_scan(session: Session, sources: list[SourceConfig]) -> Scan:
         relations += [
             ((source.name, *r.from_key), (source.name, *r.to_key), r.type) for r in result.relations
         ]
-    relations += match(collected)
+    relations += match(collected, relations)
 
     ids: dict[GlobalKey, int] = {}
     for source_name, c in collected:
