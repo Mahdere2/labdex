@@ -5,7 +5,8 @@
     "changes": "Änderungen",
     "language": "Sprache",
     "export": "Export",
-    "export_hint": "Dokumentation als Markdown herunterladen (ZIP)"
+    "export_hint": "Dokumentation als Markdown herunterladen (ZIP)",
+    "runbooks": "Runbooks"
   },
   "inventory": {
     "title": "Inventar",
@@ -36,7 +37,8 @@
     "save": "Speichern",
     "saved": "Gespeichert",
     "history": "Verlauf",
-    "history_entry": "Scan {id}: {change} {fields}"
+    "history_entry": "Scan {id}: {change} {fields}",
+    "runbook": "Neuaufbau-Runbook"
   },
   "topology": {
     "title": "Topologie",
@@ -135,7 +137,8 @@
     "expires_on": "Läuft ab",
     "forced": "HTTPS erzwungen",
     "active": "Aktiv",
-    "server": "Server"
+    "server": "Server",
+    "node": "Proxmox-Node"
   },
   "kind": {
     "node": "Proxmox-Nodes",
@@ -184,5 +187,37 @@
     "traefik": "Traefik",
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
+  },
+  "runbook": {
+    "title": "Neuaufbau-Runbooks",
+    "intro": "Wenn eine Maschine morgen ausfällt, steht hier, wie du sie neu aufbaust. Erzeugt aus dem letzten Scan; nur die offenen Aufgaben pflegst du selbst.",
+    "empty": "Noch keine Hosts. Starte einen Scan unter „Änderungen“.",
+    "open_tasks": "{count} offene Aufgaben",
+    "steps": "{count} Dienste",
+    "heading": "{name} neu aufbauen",
+    "machine": "Maschine",
+    "packages": "Von Hand installierte Pakete",
+    "docker": "Docker Engine {version} oder neuer mit Compose-Plugin installieren.",
+    "backup": "Daten wiederherstellen",
+    "backup_intro": "Stelle zuerst diese Daten aus deinem Backup wieder her.",
+    "col_container": "Container",
+    "col_source": "Quelle",
+    "col_target": "Ziel",
+    "read_only": "nur lesend",
+    "services": "Dienste in Startreihenfolge",
+    "compose_with": "Compose-Projekt mit {containers}",
+    "routes": "Reverse-Proxy-Routen",
+    "tasks": "Offene Aufgaben",
+    "add_task": "Aufgabe hinzufügen",
+    "task_placeholder": "Ein manueller Schritt, z. B. „USV-Firmware flashen“",
+    "delete": "Löschen",
+    "task": {
+      "secret": "{var} von {container} im Passwortmanager ablegen; Labdex speichert den Wert nicht.",
+      "compose_file": "Kopie von {path} sichern (Compose-Projekt {project}); Labdex konnte die Datei nicht lesen.",
+      "container": "Notieren, wie Container {container} gestartet wird; er gehört zu keinem Compose-Projekt.",
+      "service_files": "{path} sichern: {service} läuft von dort und stammt aus keinem Paket.",
+      "network": "Router und Firewall: DHCP-Reservierung oder feste IP, Portweiterleitungen, DNS-Einträge und Firewall-Regeln für diesen Host.",
+      "backup": "Prüfen, ob jeder Pfad der Backup-Liste in einem funktionierenden Backup liegt."
+    }
   }
 }

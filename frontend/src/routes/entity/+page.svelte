@@ -58,11 +58,22 @@
 		(detail?.attributes.config as Row | undefined)?.env_filtered === false
 	);
 	const label = fieldLabel;
+	let hasRunbook = $state(false);
+	$effect(() => {
+		api.runbooks().then((books) => (hasRunbook = books.some((b) => b.id === id)));
+	});
 </script>
 
 {#if detail}
 	<p class="text-sm text-zinc-400">{kindLabel(detail.entity.kind)}</p>
-	<h1 class="mb-6 text-2xl font-semibold">{detail.entity.name}</h1>
+	<div class="mb-6 flex flex-wrap items-baseline justify-between gap-4">
+		<h1 class="text-2xl font-semibold">{detail.entity.name}</h1>
+		{#if hasRunbook}
+			<a href="/runbook/?id={detail.entity.id}" class="text-sm text-indigo-400 hover:underline"
+				>{t('entity.runbook')}</a
+			>
+		{/if}
+	</div>
 
 	<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
 		<div class="space-y-4">

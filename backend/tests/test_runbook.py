@@ -1,0 +1,94 @@
+def _book(client, name):
+    books = client.get("/api/runbooks").json()
+    host = next(b for b in books if b["name"] == name)
+    return client.get(f"/api/runbooks/{host['id']}").json()
+
+
+def test_runbook_hosts(client):
+    names = sorted(b["name"] for b in client.get("/api/runbooks").json())
+    # docker-01 (Docker host) and adguard (Linux host) run on guests and are merged into them.
+    assert names == ["adguard", "docker-01", "nas-backup"]
+
+
+def test_runbook_content(client):
+    book = _book(client, "docker-01")
+    assert book["machine"]["node"] == "pve1"
+    assert book["machine"]["docker_version"] == "27.4.0"
+    assert [s["name"] for s in book["steps"]] == ["immich", "proxy", "vaultwarden"]
+    sources = {b["source"] for b in book["backup"]}
+    assert sources == {"immich_pgdata", "/srv/photos", "/srv/traefik", "/srv/vaultwarden"}
+    assert "/var/run/docker.sock" not in sources
+    assert {r["domain"] for r in book["routes"]} == {"photos.home.example", "vault.home.example"}
+    keys = {t["key"] for t in book["tasks"]}
+    assert "secret:immich-server:DB_PASSWORD" in keys
+    assert "compose_file:proxy:/srv/proxy/compose.yaml" in keys
+
+    adguard = _book(client, "adguard")
+    assert adguard["packages"] == ["curl", "sudo", "unattended-upgrades"]
+    assert [s["unit"] for s in adguard["steps"]] == ["AdGuardHome.service"]  # not ssh (package)
+    assert any(t["key"] == "service_files:AdGuardHome" for t in adguard["tasks"])
+
+
+def test_start_order_follows_cross_project_dependencies(session):
+    from app.core.runbook import Inventory, _start_order
+    from app.models import Entity, Relation, Scan
+
+    scan = Scan(status="ok")
+    session.add(scan)
+    session.commit()
+
+    def entity(kind, name):
+        e = Entity(source="t", kind=kind, external_id=name, name=name, last_seen_scan=scan.id)
+        session.add(e)
+        session.commit()
+        return e
+
+    app_p, db_p = entity("compose_project", "app"), entity("compose_project", "zdb")
+    app_c, db_c = entity("container", "app"), entity("container", "db")
+    for f, t, rel in [
+        (app_c, app_p, "member_of"),
+        (db_c, db_p, "member_of"),
+        (app_c, db_c, "depends_on"),
+    ]:
+        session.add(Relation(scan_id=scan.id, from_id=f.id, to_id=t.id, type=rel))
+    session.commit()
+    order = _start_order(Inventory(session), [app_p, db_p])
+    assert [p.name for p in order] == ["zdb", "app"]
+
+
+def test_tasks_survive_scans_and_custom_tasks(client):
+    book = _book(client, "docker-01")
+    host = book["host"]["id"]
+    key = "secret:vaultwarden:ADMIN_TOKEN"
+    r = client.put(f"/api/runbooks/{host}/tasks", json={"key": key, "done": True})
+    assert next(t for t in r.json()["tasks"] if t["key"] == key)["done"] is True
+
+    r = client.put(f"/api/runbooks/{host}/tasks", json={"text": "Flash the UPS firmware"})
+    custom = next(t for t in r.json()["tasks"] if t["custom"])
+    assert custom["text"] == "Flash the UPS firmware"
+
+    client.post("/api/scans")
+    book = _book(client, "docker-01")
+    assert next(t for t in book["tasks"] if t["key"] == key)["done"] is True
+    assert any(t["key"] == custom["key"] for t in book["tasks"])
+
+    r = client.delete(f"/api/runbooks/{host}/tasks", params={"key": custom["key"]})
+    assert all(not t["custom"] for t in r.json()["tasks"])
+    assert client.delete(f"/api/runbooks/{host}/tasks", params={"key": key}).status_code == 404
+    assert (
+        client.put(f"/api/runbooks/{host}/tasks", json={"key": "nope", "done": True}).status_code
+        == 404
+    )
+
+
+def test_runbook_in_export(client):
+    files = client.get("/api/export.zip")
+    assert files.status_code == 200
+    import io
+    import zipfile
+
+    z = zipfile.ZipFile(io.BytesIO(files.content))
+    book = z.read("labdex/runbook/docker-01.md").decode()
+    assert "cd /srv/immich && docker compose up -d" in book
+    assert "- [ ] Store ADMIN_TOKEN of vaultwarden" in book
+    assert "runbook/docker-01.md" in z.read("labdex/README.md").decode()

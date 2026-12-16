@@ -103,6 +103,16 @@ Matching works best when upstreams use container names or the Docker host's addr
 
 Labdex has no login yet: run it on your LAN or behind your reverse proxy with authentication.
 
+### Rebuild runbooks
+
+"If this server dies tomorrow, here is how to rebuild it." Labdex writes a runbook for every VM and LXC container (and every Docker or Linux host that does not run on one), under **Runbooks** in the UI and as `runbook/<host>.md` in the Markdown export:
+
+- Machine: node, cores, memory, IP addresses, OS, Docker version, packages installed by hand.
+- Restore data: bind mounts and named volumes that hold data (system paths like the Docker socket are left out).
+- Services in start order: your own systemd units, then Compose projects ordered by their dependencies, each with its files and the command to start it.
+- Reverse proxy routes that point to the host.
+- Open tasks for what Labdex cannot know: secret values, files it could not read, programs outside packages, router and firewall settings. Tick them off and add your own; they survive every scan.
+
 ### Markdown export
 
 Labdex can write its documentation as plain Markdown: an overview `README.md` with a Mermaid topology diagram, and one page per host, VM, container, Compose project, service and domain, linked to each other. Your notes are included; masked secrets stay masked. The files render on GitHub, GitLab and Gitea and open as a vault in Obsidian.

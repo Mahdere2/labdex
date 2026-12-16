@@ -22,6 +22,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.config import ExportConfig
+from app.core.runbook import all_runbooks
 from app.models import Entity, EntitySnapshot, Note, Relation, Scan
 
 log = logging.getLogger("labdex.export")
@@ -186,8 +187,88 @@ def build_export(session: Session) -> dict[str, str]:
             lines += ["", _section(key, value)]
         files[path] = "\n".join(lines) + footer
 
+    books = all_runbooks(session)
+    book_paths: dict[int, str] = {}
+    for book in books:
+        host = book["host"]
+        path = f"runbook/{_slug(host['name'])}.md"
+        if path in book_paths.values():
+            path = f"runbook/{_slug(host['name'])}-{host['kind']}-{host['id']}.md"
+        book_paths[host["id"]] = path
+    for book in books:
+        path = book_paths[book["host"]["id"]]
+        host_page = paths.get(book["host"]["id"])
+        files[path] = _runbook_md(book, host_page) + footer
+        if host_page:
+            files[host_page] = files[host_page].replace(
+                footer, f"\n\n[Rebuild runbook](../{path})" + footer, 1
+            )
+
     files["README.md"] = _overview(scan, entities, relations, paths, stamp) + footer
+    if books:
+        files["README.md"] = files["README.md"].replace(
+            footer,
+            "\n\n## Rebuild runbooks\n\n"
+            + "\n".join(f"- [{b['host']['name']}]({book_paths[b['host']['id']]})" for b in books)
+            + footer,
+            1,
+        )
     return files
+
+
+def _runbook_md(book: dict[str, Any], host_page: str | None) -> str:
+    """A host's rebuild runbook as a Markdown checklist."""
+    host = book["host"]
+    title = f"[{host['name']}](../{host_page})" if host_page else host["name"]
+    lines = [
+        f"# Rebuild {host['name']}",
+        "",
+        f"If {title} dies, this is how to rebuild it from the last scan.",
+        "",
+        "## Machine",
+        "",
+        "| Key | Value |",
+        "|---|---|",
+        *(f"| {k} | {_cell(v)} |" for k, v in book["machine"].items()),
+    ]
+    if book["packages"]:
+        lines += [
+            "",
+            "## Packages",
+            "",
+            "Installed by hand on top of the base system:",
+            "",
+            _fence("apt install " + " ".join(book["packages"]), "sh"),
+        ]
+    if "docker_version" in book["machine"]:
+        version = book["machine"]["docker_version"]
+        lines += ["", f"Install Docker Engine {version} or newer with the Compose plugin."]
+    if book["backup"]:
+        lines += ["", "## Restore data", "", "Restore these from your backup first:", ""]
+        lines += [_table(book["backup"])]
+    if book["steps"]:
+        lines += ["", "## Services, in start order"]
+        for i, step in enumerate(book["steps"], 1):
+            lines += ["", f"### {i}. {step['name']}"]
+            if step["type"] == "compose":
+                lines += ["", f"Compose project with {', '.join(step['containers'])}."]
+            for f in step["files"]:
+                if f.get("content"):
+                    lines += ["", f"**`{f['path']}`**", "", _fence(f["content"], _lang(f["path"]))]
+                else:
+                    lines += ["", f"> `{f.get('path')}` was not readable: {f.get('error')}"]
+            command = (
+                f"cd {step['working_dir'] or '.'} && docker compose up -d"
+                if step["type"] == "compose"
+                else f"systemctl daemon-reload && systemctl enable --now {step['unit']}"
+            )
+            lines += ["", _fence(command, "sh")]
+    if book["routes"]:
+        lines += ["", "## Reverse proxy routes", ""]
+        lines += [_table(book["routes"])]
+    lines += ["", "## Open tasks", ""]
+    lines += [f"- [{'x' if t['done'] else ' '}] {t['text']}" for t in book["tasks"]]
+    return "\n".join(lines)
 
 
 def _iso(value: datetime) -> str:

@@ -5,7 +5,8 @@
     "changes": "Changes",
     "language": "Language",
     "export": "Export",
-    "export_hint": "Download the documentation as Markdown (ZIP)"
+    "export_hint": "Download the documentation as Markdown (ZIP)",
+    "runbooks": "Runbooks"
   },
   "inventory": {
     "title": "Inventory",
@@ -36,7 +37,8 @@
     "save": "Save",
     "saved": "Saved",
     "history": "History",
-    "history_entry": "Scan {id}: {change} {fields}"
+    "history_entry": "Scan {id}: {change} {fields}",
+    "runbook": "Rebuild runbook"
   },
   "topology": {
     "title": "Topology",
@@ -135,7 +137,8 @@
     "expires_on": "Expires",
     "forced": "HTTPS forced",
     "active": "Active",
-    "server": "Server"
+    "server": "Server",
+    "node": "Proxmox node"
   },
   "kind": {
     "node": "Proxmox nodes",
@@ -184,5 +187,37 @@
     "traefik": "Traefik",
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
+  },
+  "runbook": {
+    "title": "Rebuild runbooks",
+    "intro": "If a machine dies tomorrow, this is how to rebuild it. Generated from the last scan; only the open tasks are yours.",
+    "empty": "No hosts yet. Start a scan under \"Changes\".",
+    "open_tasks": "{count} open tasks",
+    "steps": "{count} services",
+    "heading": "Rebuild {name}",
+    "machine": "Machine",
+    "packages": "Packages installed by hand",
+    "docker": "Install Docker Engine {version} or newer with the Compose plugin.",
+    "backup": "Restore data",
+    "backup_intro": "Restore these from your backup first.",
+    "col_container": "Container",
+    "col_source": "Source",
+    "col_target": "Target",
+    "read_only": "read-only",
+    "services": "Services, in start order",
+    "compose_with": "Compose project with {containers}",
+    "routes": "Reverse proxy routes",
+    "tasks": "Open tasks",
+    "add_task": "Add task",
+    "task_placeholder": "A manual step, e.g. \"Flash the UPS firmware\"",
+    "delete": "Delete",
+    "task": {
+      "secret": "Store {var} of {container} in your password manager; Labdex does not keep it.",
+      "compose_file": "Keep a copy of {path} (Compose project {project}); Labdex could not read it.",
+      "container": "Write down how container {container} is started; it is not part of a Compose project.",
+      "service_files": "Back up {path}: {service} runs from there and it is not part of a package.",
+      "network": "Router and firewall: DHCP reservation or static IP, port forwards, DNS records and firewall rules for this host.",
+      "backup": "Check that every path in the backup list is in a working backup."
+    }
   }
 }

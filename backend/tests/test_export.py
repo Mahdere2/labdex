@@ -22,7 +22,8 @@ def test_export_pages_overview_and_notes(client):
     overview = files["README.md"]
     assert "```mermaid" in overview
     assert "flowchart LR" in overview
-    assert len([p for p in files if p != "README.md"]) == len(topo["nodes"])
+    pages = [p for p in files if p != "README.md" and not p.startswith("runbook/")]
+    assert len(pages) == len(topo["nodes"])
 
     page = next(c for p, c in files.items() if p == "container/vaultwarden.md")
     assert "Backup: nightly" in page
