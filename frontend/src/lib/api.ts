@@ -12,6 +12,14 @@ export type Change = {
   entity: Pick<Entity, "id" | "kind" | "name">;
 };
 
+export type Finding = {
+  severity: "high" | "medium" | "low";
+  kind: string;
+  text: string;
+  params: Record<string, string | number>;
+  entity: Pick<Entity, "id" | "kind" | "name">;
+};
+
 export type EntityDetail = {
   entity: Entity;
   attributes: Record<string, unknown>;
@@ -32,6 +40,7 @@ export type EntityDetail = {
     kind: string;
     diff: Record<string, { old: unknown; new: unknown }>;
   }[];
+  findings: Finding[];
 };
 
 export type Topology = {
@@ -63,6 +72,7 @@ export const api = {
   topology: () => request<Topology>("/topology"),
   changes: () => request<Change[]>("/changes"),
   scans: () => request<Scan[]>("/scans"),
+  security: () => request<Finding[]>("/security"),
   scan: () =>
     request<{ id: number; status: string }>("/scans", { method: "POST" }),
   saveNote: (id: number, markdown: string) =>

@@ -10,6 +10,7 @@ from app.config import settings
 from app.core.compose import service_blocks
 from app.core.export import build_export, export_after_scan, export_zip
 from app.core.scan import run_scan
+from app.core.security import security_findings
 from app.db import get_session
 from app.models import Change, Entity, EntitySnapshot, Note, Relation, Scan, now
 
@@ -76,6 +77,7 @@ def get_entity(entity_id: int, session: SessionDep) -> dict[str, Any]:
         "compose_service": _compose_service(session, entity, attributes, related),
         "note": note.markdown if note else "",
         "changes": changes,
+        "findings": security_findings(session, entity_id),
     }
 
 
@@ -167,3 +169,8 @@ def save_note(entity_id: int, body: NoteIn, session: SessionDep) -> Note:
     session.commit()
     session.refresh(note)
     return note
+
+
+@router.get("/security")
+def list_security(session: SessionDep) -> list[dict[str, Any]]:
+    return security_findings(session)

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, type EntityDetail } from '#lib/api.js';
+	import FindingList from '#lib/components/FindingList.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import {
 		composeError,
@@ -153,6 +154,12 @@
 		</div>
 
 		<div class="space-y-6">
+			{#if detail.findings.length}
+				<section class="rounded-lg border border-amber-900/60 p-4">
+					<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('security.title')}</h2>
+					<FindingList findings={detail.findings} showEntity={false} />
+				</section>
+			{/if}
 			{#if detail.related.length}
 				<section class="rounded-lg border border-zinc-800 p-4">
 					<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('entity.related')}</h2>
