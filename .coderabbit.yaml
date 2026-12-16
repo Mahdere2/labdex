@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit settings for Labdex. Docs: https://docs.coderabbit.ai/reference/configuration
+language: de-DE
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+  auto_approvals:
+    enabled: false
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/uv.lock"
+    - "!frontend/build/**"
+    - "!frontend/.svelte-kit/**"
+    - "!docs/*.png"
+  path_instructions:
+    - path: "backend/app/collectors/**"
+      instructions: |
+        Collectors must be strictly read-only: no write, restart, exec or
+        POST calls against Docker, Proxmox or SSH hosts. Every secret-like
+        value (env vars, unit files, compose files) must go through the
+        masking helpers in app/core before it is stored or returned.
+        A failing source must not mark its entities as removed.
+    - path: "backend/app/core/masking.py"
+      instructions: |
+        Masking must fail closed: when in doubt, mask. Flag any change that
+        narrows SECRET_PATTERN or lets raw values bypass masking.
+    - path: "backend/app/api/**"
+      instructions: |
+        The API must never return unmasked secrets. v0.1 has no auth and is
+        meant to run behind a reverse proxy; flag new endpoints that write
+        to remote systems.
+    - path: "backend/tests/**"
+      instructions: |
+        Tests must not need real Docker, Proxmox or SSH hosts; use fakes.
+    - path: "frontend/src/**"
+      instructions: |
+        SvelteKit static build (adapter-static, ssr off). Imports use
+        '#lib/...js'. Flag anything that renders secret values unmasked.
+
+chat:
+  auto_reply: true
