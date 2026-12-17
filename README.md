@@ -138,6 +138,16 @@ Labdex has no login by default: run it on your LAN, behind your reverse proxy wi
 
 Labdex scans every 24 hours by default. Change the interval under **Changes** (0 turns scheduled scans off; the setting is kept in the database) or start Labdex with `LABDEX_SCAN_INTERVAL_HOURS`, which applies until the interval is changed in the UI. The same page shows the next run, lets you pick any earlier scan, and shows readable diffs: old → new values, added and removed list entries, and line diffs for Compose and unit files. Each item's page lists its own timeline of changes.
 
+### Rebuild runbooks
+
+"If this server dies tomorrow, here is how to rebuild it." Labdex writes a runbook for every VM and LXC container (and every Docker or Linux host that does not run on one), under **Runbooks** in the UI and as `runbook/<host>.md` in the Markdown export:
+
+- Machine: node, cores, memory, IP addresses, OS, Docker version, packages installed by hand.
+- Restore data: bind mounts and named volumes that hold data (system paths like the Docker socket are left out).
+- Services in start order: your own systemd units, then Compose projects ordered by their dependencies, each with its files and the command to start it.
+- Reverse proxy routes that point to the host.
+- Open tasks for what Labdex cannot know: secret values, files it could not read, programs outside packages, router and firewall settings. Tick them off and add your own; they survive every scan.
+
 ### Markdown export
 
 Labdex can write its documentation as plain Markdown: an overview `README.md` with a Mermaid topology diagram, and one page per host, VM, container, Compose project, service and domain, linked to each other. Your notes are included; masked secrets stay masked. The files render on GitHub, GitLab and Gitea and open as a vault in Obsidian.

@@ -60,6 +60,15 @@
 		(detail?.attributes.config as Row | undefined)?.env_filtered === false
 	);
 	const label = fieldLabel;
+	let runbookHosts = $state<number[]>([]);
+	$effect(() => {
+		api
+			.runbooks()
+			.then((books) => (runbookHosts = books.map((b) => b.id)))
+			.catch(() => (runbookHosts = [])); // the link is optional; the page shows its own errors
+	});
+	// Derived from the entity on screen, so the link never points at the previous one.
+	const hasRunbook = $derived(detail !== null && runbookHosts.includes(detail.entity.id));
 	const changeColor = {
 		added: 'text-emerald-400',
 		removed: 'text-red-400',
@@ -69,7 +78,14 @@
 
 {#if detail}
 	<p class="text-sm text-zinc-400">{kindLabel(detail.entity.kind)}</p>
-	<h1 class="mb-6 text-2xl font-semibold">{detail.entity.name}</h1>
+	<div class="mb-6 flex flex-wrap items-baseline justify-between gap-4">
+		<h1 class="text-2xl font-semibold">{detail.entity.name}</h1>
+		{#if hasRunbook}
+			<a href="/runbook/?id={detail.entity.id}" class="text-sm text-indigo-400 hover:underline"
+				>{t('entity.runbook')}</a
+			>
+		{/if}
+	</div>
 
 	<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
 		<div class="space-y-4">

@@ -6,6 +6,7 @@
     "language": "Sprache",
     "export": "Export",
     "export_hint": "Dokumentation als Markdown herunterladen (ZIP)",
+    "runbooks": "Runbooks",
     "security": "Sicherheit"
   },
   "inventory": {
@@ -39,6 +40,7 @@
     "save": "Speichern",
     "saved": "Gespeichert",
     "history": "Verlauf",
+    "runbook": "Neuaufbau-Runbook",
     "history_scan": "Scan {id} · {date}"
   },
   "topology": {
@@ -141,6 +143,7 @@
     "forced": "HTTPS erzwungen",
     "active": "Aktiv",
     "server": "Server",
+    "node": "Proxmox-Node",
     "types": "Eintragstypen",
     "answers": "Antworten",
     "ip": "IP-Adresse",
@@ -209,6 +212,39 @@
     "submit": "Anmelden",
     "logout": "Abmelden",
     "proxy_required": "Du bist nicht angemeldet. Öffne Labdex über deinen Reverse-Proxy, damit er dich anmeldet."
+  },
+  "runbook": {
+    "title": "Neuaufbau-Runbooks",
+    "intro": "Wenn eine Maschine morgen ausfällt, steht hier, wie du sie neu aufbaust. Erzeugt aus dem letzten Scan; nur die offenen Aufgaben pflegst du selbst.",
+    "empty": "Noch keine Hosts. Starte einen Scan unter „Änderungen“.",
+    "open_tasks": "{count} offene Aufgaben",
+    "steps": "{count} Dienste",
+    "heading": "{name} neu aufbauen",
+    "machine": "Maschine",
+    "packages": "Von Hand installierte Pakete",
+    "docker": "Docker Engine {version} oder neuer mit Compose-Plugin installieren.",
+    "backup": "Daten wiederherstellen",
+    "backup_intro": "Stelle zuerst diese Daten aus deinem Backup wieder her.",
+    "col_container": "Container",
+    "col_source": "Quelle",
+    "col_target": "Ziel",
+    "read_only": "nur lesend",
+    "services": "Dienste in Startreihenfolge",
+    "compose_with": "Compose-Projekt mit {containers}",
+    "routes": "Reverse-Proxy-Routen",
+    "tasks": "Offene Aufgaben",
+    "add_task": "Aufgabe hinzufügen",
+    "task_placeholder": "Ein manueller Schritt, z. B. „USV-Firmware flashen“",
+    "delete": "Löschen",
+    "task": {
+      "secret": "{var} von {container} im Passwortmanager ablegen; Labdex speichert den Wert nicht.",
+      "compose_file": "Kopie von {path} sichern (Compose-Projekt {project}); Labdex konnte die Datei nicht lesen.",
+      "container": "Notieren, wie Container {container} gestartet wird; er gehört zu keinem Compose-Projekt.",
+      "service_files": "{path} sichern: {service} läuft von dort und stammt aus keinem Paket.",
+      "network": "Router und Firewall: DHCP-Reservierung oder feste IP, Portweiterleitungen, DNS-Einträge und Firewall-Regeln für diesen Host.",
+      "backup": "Prüfen, ob jeder Pfad der Backup-Liste in einem funktionierenden Backup liegt."
+    },
+    "incomplete": "Der letzte Scan konnte nicht alle Quellen lesen, daher können Teile dieses Hosts fehlen. Behebe die Quelle und scanne erneut, bevor du dich auf dieses Runbook verlässt."
   },
   "security": {
     "title": "Sicherheitshinweise",
