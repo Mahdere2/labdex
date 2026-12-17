@@ -192,3 +192,50 @@ def test_secret_edge_cases_are_masked():
     assert "CANARY" not in mask_text(r'--password="ab\"CANARY" --port 80')
     assert mask_text(r'--password="ab\"CANARY" --port 80').endswith(" --port 80")
     assert mask_text("--tls-key ./key.pem") == "--tls-key ./key.pem"
+
+
+def test_runbook_api_and_markdown_mask_command_line_secrets(session):
+    from app.core.export import _runbook_md
+    from app.core.runbook import Inventory, build_runbook
+    from app.models import Entity, EntitySnapshot, Relation, Scan
+
+    scan = Scan(status="ok")
+    session.add(scan)
+    session.flush()
+    unit = '[Service]\nExecStart=/opt/app --password=/CANARY1 --token="ab\\"CANARY2" --port 80\n'
+    rows = [
+        ("vm", "vm1", {}),
+        (
+            "service",
+            "app",
+            {
+                "unit": {"name": "app.service"},
+                "files": [{"path": "/etc/systemd/system/app.service", "content": unit}],
+            },
+        ),
+    ]
+    ents = {}
+    for kind, name, attrs in rows:
+        e = Entity(
+            source="s",
+            kind=kind,
+            external_id=name,
+            name=name,
+            first_seen_scan=scan.id,
+            last_seen_scan=scan.id,
+        )
+        session.add(e)
+        session.flush()
+        session.add(EntitySnapshot(scan_id=scan.id, entity_id=e.id, attributes=attrs, hash="x"))
+        ents[kind] = e
+    session.add(
+        Relation(scan_id=scan.id, from_id=ents["service"].id, to_id=ents["vm"].id, type="runs_on")
+    )
+    session.commit()
+
+    book = build_runbook(Inventory(session), ents["vm"], [])
+    api_text = str(book)
+    markdown = _runbook_md(book, None)
+    for text in (api_text, markdown):
+        assert "CANARY1" not in text and "CANARY2" not in text
+        assert "--port 80" in text
