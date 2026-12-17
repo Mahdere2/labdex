@@ -13,13 +13,15 @@
     "empty": "Noch keine Daten. Starte unter „Änderungen“ einen Scan."
   },
   "changes": {
-    "title": "Änderungen seit dem letzten Scan",
+    "title": "Änderungen",
     "scan_now": "Jetzt scannen",
     "scanning": "Scannt…",
     "scan_failed": "Scan {id} fehlgeschlagen",
     "scan_partial": "Scan {id} teilweise fehlgeschlagen",
-    "last_scan": "Letzter Scan: {date}",
-    "none": "Keine Änderungen."
+    "none": "Keine Änderungen.",
+    "scan_label": "Scan",
+    "scan_option": "Scan {id} · {date} · {count} Änderungen",
+    "latest": "neuester"
   },
   "change": {
     "added": "neu",
@@ -36,7 +38,7 @@
     "save": "Speichern",
     "saved": "Gespeichert",
     "history": "Verlauf",
-    "history_entry": "Scan {id}: {change} {fields}"
+    "history_scan": "Scan {id} · {date}"
   },
   "topology": {
     "title": "Topologie",
@@ -206,5 +208,16 @@
     "submit": "Anmelden",
     "logout": "Abmelden",
     "proxy_required": "Du bist nicht angemeldet. Öffne Labdex über deinen Reverse-Proxy, damit er dich anmeldet."
+  },
+  "schedule": {
+    "title": "Geplante Scans",
+    "interval": "Scannen alle (Stunden, 0 = aus)",
+    "next_run": "Nächster Scan: {date}",
+    "off": "Geplante Scans sind aus.",
+    "save": "Speichern",
+    "saved": "Gespeichert"
+  },
+  "diff": {
+    "reordered": "gleiche Einträge, neue Reihenfolge"
   }
 }
