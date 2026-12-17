@@ -65,3 +65,10 @@ class Note(SQLModel, table=True):
     entity_id: int = Field(foreign_key="entity.id", primary_key=True)
     markdown: str = ""
     updated_at: datetime = Field(default_factory=now)
+
+
+class Setting(SQLModel, table=True):
+    """Settings changed in the UI. They win over environment variables."""
+
+    key: str = Field(primary_key=True)
+    value: str

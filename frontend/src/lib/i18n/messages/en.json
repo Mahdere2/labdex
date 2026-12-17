@@ -14,13 +14,15 @@
     "empty": "No data yet. Start a scan under \"Changes\"."
   },
   "changes": {
-    "title": "Changes since the last scan",
+    "title": "Changes",
     "scan_now": "Scan now",
     "scanning": "Scanning…",
     "scan_failed": "Scan {id} failed",
     "scan_partial": "Scan {id} partly failed",
-    "last_scan": "Last scan: {date}",
-    "none": "No changes."
+    "none": "No changes.",
+    "scan_label": "Scan",
+    "scan_option": "Scan {id} · {date} · {count} changes",
+    "latest": "latest"
   },
   "change": {
     "added": "added",
@@ -37,7 +39,7 @@
     "save": "Save",
     "saved": "Saved",
     "history": "History",
-    "history_entry": "Scan {id}: {change} {fields}"
+    "history_scan": "Scan {id} · {date}"
   },
   "topology": {
     "title": "Topology",
@@ -65,7 +67,9 @@
     "config": "Configuration",
     "compose": "Compose",
     "proxy": "Reverse proxy",
-    "tls": "TLS"
+    "tls": "TLS",
+    "dns": "DNS",
+    "dhcp": "DHCP"
   },
   "field": {
     "reference": "Image",
@@ -136,7 +140,14 @@
     "expires_on": "Expires",
     "forced": "HTTPS forced",
     "active": "Active",
-    "server": "Server"
+    "server": "Server",
+    "types": "Record types",
+    "answers": "Answers",
+    "ip": "IP address",
+    "mac": "MAC address",
+    "hostname": "Hostname",
+    "static": "Static",
+    "expires": "Expires"
   },
   "kind": {
     "node": "Proxmox nodes",
@@ -147,7 +158,9 @@
     "service": "systemd services",
     "domain": "Domains",
     "compose_project": "Compose projects",
-    "linux_host": "Linux hosts"
+    "linux_host": "Linux hosts",
+    "dns_record": "DNS records",
+    "dhcp_lease": "DHCP leases"
   },
   "relation": {
     "runs_on": {
@@ -169,6 +182,10 @@
     "mounts": {
       "out": "Uses",
       "in": "Used by"
+    },
+    "resolves_to": {
+      "out": "Resolves to",
+      "in": "Named by"
     }
   },
   "compose_error": {
@@ -205,5 +222,16 @@
       "old_image": "Image built on {date}, more than a year ago."
     },
     "load_failed": "Could not load security hints: {error}"
+  },
+  "schedule": {
+    "title": "Scheduled scans",
+    "interval": "Scan every (hours, 0 = off)",
+    "next_run": "Next scan: {date}",
+    "off": "Scheduled scans are off.",
+    "save": "Save",
+    "saved": "Saved"
+  },
+  "diff": {
+    "reordered": "same items, new order"
   }
 }

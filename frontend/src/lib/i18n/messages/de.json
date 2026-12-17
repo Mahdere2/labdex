@@ -14,13 +14,15 @@
     "empty": "Noch keine Daten. Starte unter „Änderungen“ einen Scan."
   },
   "changes": {
-    "title": "Änderungen seit dem letzten Scan",
+    "title": "Änderungen",
     "scan_now": "Jetzt scannen",
     "scanning": "Scannt…",
     "scan_failed": "Scan {id} fehlgeschlagen",
     "scan_partial": "Scan {id} teilweise fehlgeschlagen",
-    "last_scan": "Letzter Scan: {date}",
-    "none": "Keine Änderungen."
+    "none": "Keine Änderungen.",
+    "scan_label": "Scan",
+    "scan_option": "Scan {id} · {date} · {count} Änderungen",
+    "latest": "neuester"
   },
   "change": {
     "added": "neu",
@@ -37,7 +39,7 @@
     "save": "Speichern",
     "saved": "Gespeichert",
     "history": "Verlauf",
-    "history_entry": "Scan {id}: {change} {fields}"
+    "history_scan": "Scan {id} · {date}"
   },
   "topology": {
     "title": "Topologie",
@@ -65,7 +67,9 @@
     "config": "Konfiguration",
     "compose": "Compose",
     "proxy": "Reverse Proxy",
-    "tls": "TLS"
+    "tls": "TLS",
+    "dns": "DNS",
+    "dhcp": "DHCP"
   },
   "field": {
     "reference": "Image",
@@ -136,7 +140,14 @@
     "expires_on": "Läuft ab",
     "forced": "HTTPS erzwungen",
     "active": "Aktiv",
-    "server": "Server"
+    "server": "Server",
+    "types": "Eintragstypen",
+    "answers": "Antworten",
+    "ip": "IP-Adresse",
+    "mac": "MAC-Adresse",
+    "hostname": "Hostname",
+    "static": "Statisch",
+    "expires": "Läuft ab"
   },
   "kind": {
     "node": "Proxmox-Nodes",
@@ -147,7 +158,9 @@
     "service": "systemd-Dienste",
     "domain": "Domains",
     "compose_project": "Compose-Projekte",
-    "linux_host": "Linux-Hosts"
+    "linux_host": "Linux-Hosts",
+    "dns_record": "DNS-Einträge",
+    "dhcp_lease": "DHCP-Leases"
   },
   "relation": {
     "runs_on": {
@@ -169,6 +182,10 @@
     "mounts": {
       "out": "Nutzt",
       "in": "Genutzt von"
+    },
+    "resolves_to": {
+      "out": "Zeigt auf",
+      "in": "Namen"
     }
   },
   "compose_error": {
@@ -205,5 +222,16 @@
       "old_image": "Image gebaut am {date}, vor über einem Jahr."
     },
     "load_failed": "Sicherheitshinweise konnten nicht geladen werden: {error}"
+  },
+  "schedule": {
+    "title": "Geplante Scans",
+    "interval": "Scannen alle (Stunden, 0 = aus)",
+    "next_run": "Nächster Scan: {date}",
+    "off": "Geplante Scans sind aus.",
+    "save": "Speichern",
+    "saved": "Gespeichert"
+  },
+  "diff": {
+    "reordered": "gleiche Einträge, neue Reihenfolge"
   }
 }

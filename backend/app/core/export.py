@@ -38,14 +38,18 @@ KIND_TITLES = {
     "compose_project": "Compose projects",
     "service": "Services",
     "domain": "Domains",
+    "dns_record": "DNS records",
+    "dhcp_lease": "DHCP leases",
 }
 RELATION_TEXT = {
     "runs_on": "runs on",
     "routes_to": "routes to",
     "depends_on": "depends on",
     "member_of": "member of",
+    "resolves_to": "resolves to",
 }
 MANIFEST = ".labdex-export"
+DIAGRAM_HIDDEN = {"dns_record", "dhcp_lease"}
 
 
 def _slug(value: str) -> str:
@@ -214,9 +218,14 @@ def _overview(scan, entities, relations, paths, stamp) -> str:
         lines += ["", "> [!WARNING]", "> Some sources failed in this scan:"]
         lines += [f"> - {err}" for err in scan.errors]
     lines += ["", "## Topology", "", "```mermaid", "flowchart LR"]
+    # DNS records and DHCP leases would flood the diagram; they have their own pages.
+    drawn = {e.id for e in entities if e.kind not in DIAGRAM_HIDDEN}
     for e in entities:
-        lines.append(f'  n{e.id}["{_mermaid_label(e.name)}<br/><small>{e.kind}</small>"]')
+        if e.id in drawn:
+            lines.append(f'  n{e.id}["{_mermaid_label(e.name)}<br/><small>{e.kind}</small>"]')
     for r in relations:
+        if r.from_id not in drawn or r.to_id not in drawn:
+            continue
         lines.append(f"  n{r.from_id} -->|{RELATION_TEXT.get(r.type, r.type)}| n{r.to_id}")
     lines.append("```")
     for kind in sorted(

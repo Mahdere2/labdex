@@ -4,7 +4,6 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
@@ -13,6 +12,7 @@ from app.api.routes import router
 from app.config import settings
 from app.core.export import export_after_scan
 from app.core.scan import run_scan
+from app.core.schedule import Schedule
 from app.db import get_engine, init_db
 
 log = logging.getLogger("labdex")
@@ -28,15 +28,14 @@ def scheduled_scan() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    scheduler = BackgroundScheduler()
-    if settings.scan_interval_hours > 0:
-        scheduler.add_job(scheduled_scan, "interval", hours=settings.scan_interval_hours)
-        scheduler.start()
+    schedule = Schedule(scheduled_scan, settings.scan_interval_hours)
+    app.state.schedule = schedule
+    with Session(get_engine()) as session:
+        schedule.start(session)
     if settings.demo:
         scheduled_scan()
     yield
-    if scheduler.running:
-        scheduler.shutdown(wait=False)
+    schedule.stop()
 
 
 app = FastAPI(title="Labdex", version="0.1.0", lifespan=lifespan)

@@ -25,6 +25,52 @@ def _latest_snapshot(session: Session, entity_id: int, before_scan: int) -> Enti
     ).first()
 
 
+def _stale_candidates(
+    session: Session, failed: set[str], scan_id: int
+) -> tuple[list[tuple[str, CollectedEntity]], list[tuple[GlobalKey, GlobalKey, str]], dict]:
+    """Entities and relations of failed sources as of their last successful scan.
+
+    They take part in matching so that a candidate stays ambiguous and a match stays the same
+    when only its source is down (issue #29). They get no new snapshot in this scan.
+    """
+    entities: list[tuple[str, CollectedEntity]] = []
+    relations: list[tuple[GlobalKey, GlobalKey, str]] = []
+    ids: dict[GlobalKey, int] = {}
+    for source in sorted(failed):
+        last = session.exec(
+            select(Entity.last_seen_scan)
+            .where(Entity.source == source, Entity.last_seen_scan < scan_id)
+            .order_by(Entity.last_seen_scan.desc())
+        ).first()
+        if last is None:
+            continue
+        rows = session.exec(
+            select(Entity, EntitySnapshot)
+            .join(EntitySnapshot, EntitySnapshot.entity_id == Entity.id)
+            .where(Entity.source == source, EntitySnapshot.scan_id == last)
+        ).all()
+        keys: dict[int, GlobalKey] = {}
+        for entity, snapshot in rows:
+            key = (source, entity.kind, entity.external_id)
+            ids[key] = entity.id
+            keys[entity.id] = key
+            entities.append(
+                (
+                    source,
+                    CollectedEntity(
+                        kind=entity.kind,
+                        external_id=entity.external_id,
+                        name=entity.name,
+                        attributes=snapshot.attributes,
+                    ),
+                )
+            )
+        for r in session.exec(select(Relation).where(Relation.scan_id == last)):
+            if r.from_id in keys and r.to_id in keys:
+                relations.append((keys[r.from_id], keys[r.to_id], r.type))
+    return entities, relations, ids
+
+
 def run_scan(session: Session, sources: list[SourceConfig]) -> Scan:
     scan = Scan()
     session.add(scan)
@@ -46,7 +92,8 @@ def run_scan(session: Session, sources: list[SourceConfig]) -> Scan:
         relations += [
             ((source.name, *r.from_key), (source.name, *r.to_key), r.type) for r in result.relations
         ]
-    relations += match(collected, relations)
+    stale, stale_relations, stale_ids = _stale_candidates(session, failed_sources, scan.id)
+    relations += match([*collected, *stale], [*relations, *stale_relations])
 
     ids: dict[GlobalKey, int] = {}
     for source_name, c in collected:
@@ -91,10 +138,15 @@ def run_scan(session: Session, sources: list[SourceConfig]) -> Scan:
                 )
             )
 
+    # Links between this scan's entities and those of a failed source are kept as well, so a
+    # route does not vanish while its target's host is unreachable.
+    known = {**stale_ids, **ids}
     for from_key, to_key, rel_type in dict.fromkeys(relations):  # dedupe, keep order
-        if from_key in ids and to_key in ids:
+        if (from_key in ids or to_key in ids) and from_key in known and to_key in known:
             session.add(
-                Relation(scan_id=scan.id, from_id=ids[from_key], to_id=ids[to_key], type=rel_type)
+                Relation(
+                    scan_id=scan.id, from_id=known[from_key], to_id=known[to_key], type=rel_type
+                )
             )
 
     # Entities seen in the previous scan but not now. Skip sources that failed this time,
