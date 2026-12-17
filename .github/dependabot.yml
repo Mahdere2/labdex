@@ -20,6 +20,11 @@ updates:
     groups:
       npm:
         update-types: [minor, patch]
+    ignore:
+      # svelte-check supports TypeScript 7 only experimentally and needs an extra content
+      # mapper for .svelte files; move to 7 by hand once that is stable.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: docker
     directory: /
