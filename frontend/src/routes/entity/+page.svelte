@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, type EntityDetail } from '#lib/api.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { i18n, t } from '#lib/i18n/index.svelte.js';
+	import DiffView from '#lib/components/DiffView.svelte';
 	import {
 		composeError,
 		fieldLabel,
@@ -67,6 +68,11 @@
 	});
 	// Derived from the entity on screen, so the link never points at the previous one.
 	const hasRunbook = $derived(detail !== null && runbookHosts.includes(detail.entity.id));
+	const changeColor = {
+		added: 'text-emerald-400',
+		removed: 'text-red-400',
+		modified: 'text-amber-400'
+	};
 </script>
 
 {#if detail}
@@ -198,17 +204,24 @@
 			</section>
 			<section class="rounded-lg border border-zinc-800 p-4">
 				<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('entity.history')}</h2>
-				<ul class="space-y-2 text-sm">
+				<ol class="space-y-3 text-sm">
 					{#each detail.changes as c, i (i)}
 						<li>
-							{t('entity.history_entry', {
-								id: c.scan_id,
-								change: t(`change.${c.kind}`),
-								fields: Object.keys(c.diff).join(', ')
-							})}
+							<p>
+								<span class="font-medium {changeColor[c.kind]}">{t(`change.${c.kind}`)}</span>
+								<a href="/changes/?scan={c.scan_id}" class="text-zinc-400 hover:underline"
+									>{t('entity.history_scan', {
+										id: c.scan_id,
+										date: new Date(c.scan_started_at).toLocaleString(i18n.locale)
+									})}</a
+								>
+							</p>
+							{#if c.kind === 'modified'}
+								<div class="mt-1"><DiffView diff={c.diff} /></div>
+							{/if}
 						</li>
 					{/each}
-				</ul>
+				</ol>
 			</section>
 		</div>
 	</div>

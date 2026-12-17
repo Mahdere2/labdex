@@ -14,13 +14,15 @@
     "empty": "Noch keine Daten. Starte unter „Änderungen“ einen Scan."
   },
   "changes": {
-    "title": "Änderungen seit dem letzten Scan",
+    "title": "Änderungen",
     "scan_now": "Jetzt scannen",
     "scanning": "Scannt…",
     "scan_failed": "Scan {id} fehlgeschlagen",
     "scan_partial": "Scan {id} teilweise fehlgeschlagen",
-    "last_scan": "Letzter Scan: {date}",
-    "none": "Keine Änderungen."
+    "none": "Keine Änderungen.",
+    "scan_label": "Scan",
+    "scan_option": "Scan {id} · {date} · {count} Änderungen",
+    "latest": "neuester"
   },
   "change": {
     "added": "neu",
@@ -37,8 +39,8 @@
     "save": "Speichern",
     "saved": "Gespeichert",
     "history": "Verlauf",
-    "history_entry": "Scan {id}: {change} {fields}",
-    "runbook": "Neuaufbau-Runbook"
+    "runbook": "Neuaufbau-Runbook",
+    "history_scan": "Scan {id} · {date}"
   },
   "topology": {
     "title": "Topologie",
@@ -235,5 +237,16 @@
       "backup": "Prüfen, ob jeder Pfad der Backup-Liste in einem funktionierenden Backup liegt."
     },
     "incomplete": "Der letzte Scan konnte nicht alle Quellen lesen, daher können Teile dieses Hosts fehlen. Behebe die Quelle und scanne erneut, bevor du dich auf dieses Runbook verlässt."
+  },
+  "schedule": {
+    "title": "Geplante Scans",
+    "interval": "Scannen alle (Stunden, 0 = aus)",
+    "next_run": "Nächster Scan: {date}",
+    "off": "Geplante Scans sind aus.",
+    "save": "Speichern",
+    "saved": "Gespeichert"
+  },
+  "diff": {
+    "reordered": "gleiche Einträge, neue Reihenfolge"
   }
 }

@@ -3,9 +3,9 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from app.config import settings
 from app.core.compose import service_blocks
@@ -50,9 +50,15 @@ def get_entity(entity_id: int, session: SessionDep) -> dict[str, Any]:
         .order_by(EntitySnapshot.scan_id.desc())
     ).first()
     note = session.get(Note, entity_id)
-    changes = session.exec(
-        select(Change).where(Change.entity_id == entity_id).order_by(Change.scan_id.desc())
-    ).all()
+    changes = [
+        {**c.model_dump(), "scan_started_at": started}
+        for c, started in session.exec(
+            select(Change, Scan.started_at)
+            .join(Scan, Scan.id == Change.scan_id)
+            .where(Change.entity_id == entity_id)
+            .order_by(Change.scan_id.desc())
+        )
+    ]
     latest = _latest_scan_id(session)
     related = []
     for rel in session.exec(
@@ -127,8 +133,47 @@ def topology(session: SessionDep) -> dict[str, Any]:
 
 
 @router.get("/scans")
-def list_scans(session: SessionDep) -> list[Scan]:
-    return list(session.exec(select(Scan).order_by(Scan.id.desc()).limit(50)))
+def list_scans(
+    session: SessionDep, limit: int = 50, include: int | None = None
+) -> list[dict[str, Any]]:
+    """Newest scans first. ``include`` adds an older scan (e.g. from a ?scan= link) at the end."""
+    scans = list(session.exec(select(Scan).order_by(Scan.id.desc()).limit(min(limit, 500))))
+    if include is not None and all(s.id != include for s in scans):
+        extra = session.get(Scan, include)
+        if extra is not None:
+            scans.append(extra)
+    counts = dict(
+        session.exec(
+            select(Change.scan_id, func.count())
+            .where(Change.scan_id.in_([s.id for s in scans]))
+            .group_by(Change.scan_id)
+        ).all()
+    )
+    return [{**s.model_dump(), "changes": counts.get(s.id, 0)} for s in scans]
+
+
+class ScheduleIn(BaseModel):
+    interval_hours: float
+
+
+def _schedule_out(request: Request, session: Session) -> dict[str, Any]:
+    schedule = request.app.state.schedule
+    return {"interval_hours": schedule.interval(session), "next_run": schedule.next_run()}
+
+
+@router.get("/schedule")
+def get_schedule(request: Request, session: SessionDep) -> dict[str, Any]:
+    return _schedule_out(request, session)
+
+
+@router.put("/schedule")
+def set_schedule(body: ScheduleIn, request: Request, session: SessionDep) -> dict[str, Any]:
+    """0 turns scheduled scans off."""
+    try:
+        request.app.state.schedule.set_interval(session, body.interval_hours)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return _schedule_out(request, session)
 
 
 @router.post("/scans")

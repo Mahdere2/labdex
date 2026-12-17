@@ -82,3 +82,10 @@ class RunbookTask(SQLModel, table=True):
     text: str | None = None
     done: bool = False
     updated_at: datetime = Field(default_factory=now)
+
+
+class Setting(SQLModel, table=True):
+    """Settings changed in the UI. They win over environment variables."""
+
+    key: str = Field(primary_key=True)
+    value: str
