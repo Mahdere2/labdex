@@ -56,3 +56,78 @@ def test_failing_source_does_not_mark_entities_removed(session):
     scan = run_scan(session, broken)
     assert scan.status == "failed"
     assert session.exec(select(Change).where(Change.scan_id == scan.id)).all() == []
+
+
+def _write(tmp_path, name, data):
+    path = tmp_path / f"{name}.yaml"
+    path.write_text(yaml.safe_dump(data))
+    return SourceConfig(name=name, type="demo", options={"file": str(path)})
+
+
+def _docker(name, container, ip):
+    return {
+        "entities": [
+            {"kind": "docker_host", "id": name, "attributes": {"address": f"10.0.0.{len(name)}"}},
+            {"kind": "container", "id": container, "attributes": {"network": {"ips": [ip]}}},
+        ],
+        "relations": [{"from": container, "to": name, "type": "runs_on"}],
+    }
+
+
+def _proxy(upstream_host):
+    return {
+        "entities": [
+            {
+                "kind": "domain",
+                "id": "app.example",
+                "attributes": {
+                    "proxy": {
+                        "type": "traefik",
+                        "upstreams": [
+                            {"url": f"http://{upstream_host}:80", "host": upstream_host, "port": 80}
+                        ],
+                    }
+                },
+            }
+        ]
+    }
+
+
+def _domain_changes(session, scan):
+    return [
+        c
+        for c in session.exec(select(Change).where(Change.scan_id == scan.id))
+        if session.get(Entity, c.entity_id).kind == "domain"
+    ]
+
+
+def test_failed_source_keeps_ambiguity(tmp_path, session):
+    """Same bridge IP on two hosts: when one host fails, the IP must stay ambiguous (#29)."""
+    a = _write(tmp_path, "dockera", _docker("dockera", "app-a", "172.18.0.5"))
+    b = _write(tmp_path, "dockerb", _docker("dockerb", "app-b", "172.18.0.5"))
+    proxy = _write(tmp_path, "proxy", _proxy("172.18.0.5"))
+    run_scan(session, [a, b, proxy])
+    broken_b = SourceConfig(name="dockerb", type="demo", options={"file": "/missing.yaml"})
+    scan = run_scan(session, [a, broken_b, proxy])
+    assert scan.status == "partial"
+    assert _domain_changes(session, scan) == []
+    routes = session.exec(
+        select(Relation).where(Relation.scan_id == scan.id, Relation.type == "routes_to")
+    ).all()
+    assert routes == []
+
+
+def test_failed_source_keeps_route(tmp_path, session):
+    a = _write(tmp_path, "dockera", _docker("dockera", "app-a", "172.18.0.5"))
+    b = _write(tmp_path, "dockerb", _docker("dockerb", "app-b", "172.18.0.9"))
+    proxy = _write(tmp_path, "proxy", _proxy("app-b"))
+    first = run_scan(session, [a, b, proxy])
+    target = session.exec(select(Entity).where(Entity.external_id == "app-b")).one()
+    broken_b = SourceConfig(name="dockerb", type="demo", options={"file": "/missing.yaml"})
+    scan = run_scan(session, [a, broken_b, proxy])
+    assert _domain_changes(session, scan) == []
+    for s in (first, scan):
+        routes = session.exec(
+            select(Relation).where(Relation.scan_id == s.id, Relation.type == "routes_to")
+        ).all()
+        assert [r.to_id for r in routes] == [target.id]
