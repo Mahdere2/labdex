@@ -45,6 +45,13 @@
 			<p class="text-sm text-muted">{t('inventory.count', { count: entities.length })}</p>
 		{/if}
 	</div>
+	<a
+		href="/api/export/rackula.zip"
+		download
+		title={t('inventory.rackula_hint')}
+		class="ml-auto rounded-md px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+		>{t('inventory.rackula')}</a
+	>
 	<input
 		type="search"
 		bind:value={query}

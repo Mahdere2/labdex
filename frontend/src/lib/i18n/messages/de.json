@@ -16,7 +16,9 @@
     "empty": "Noch keine Daten. Starte unter „Änderungen“ einen Scan.",
     "loading": "Wird geladen…",
     "no_match": "Nichts passt zu „{query}“.",
-    "count": "{count} Einträge"
+    "count": "{count} Einträge",
+    "rackula": "Rack-Layout für Rackula",
+    "rackula_hint": "Die physischen Hosts als Start-Layout für Rackula herunterladen (.Rackula.zip)"
   },
   "changes": {
     "title": "Änderungen",
