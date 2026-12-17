@@ -31,6 +31,19 @@ jobs:
             if (!Number.isInteger(pr) || pr <= 0 || !/^[0-9a-f]{40}$/.test(sha)) {
               throw new Error('Unexpected artifact contents');
             }
+            // The artifact is written by untrusted code, so check it against trusted data: the
+            // run that made it must belong to this PR's current head commit and repository.
+            const run = context.payload.workflow_run;
+            const { data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: pr });
+            if (
+              run.event !== 'pull_request' ||
+              sha !== run.head_sha ||
+              pull.head.sha !== run.head_sha ||
+              pull.head.repo?.full_name !== run.head_repository?.full_name
+            ) {
+              core.notice(`Artifact does not match PR #${pr} at ${run.head_sha}; not posting.`);
+              return;
+            }
             // The artifact comes from untrusted code: only take files with known names.
             const allowed = /^(inventory|topology|changes|container)-(dark|light)\.png$/;
             const files = fs.readdirSync('shots').filter((f) => allowed.test(f)).sort();
@@ -67,7 +80,10 @@ jobs:
 
             const url = (f) => `https://raw.githubusercontent.com/${owner}/${repo}/${commit.data.sha}/${dir}/${f}`;
             const pages = [...new Set(entries.map((e) => e.path.split('/').pop().replace(/-(dark|light)\.png$/, '')))];
-            const rows = pages.map((p) => `| **${p}** | ![${p} dark](${url(`${p}-dark.png`)}) | ![${p} light](${url(`${p}-light.png`)}) |`);
+            const have = new Set(entries.map((e) => e.path.split('/').pop()));
+            const cell = (p, scheme) =>
+              have.has(`${p}-${scheme}.png`) ? `![${p} ${scheme}](${url(`${p}-${scheme}.png`)})` : '–';
+            const rows = pages.map((p) => `| **${p}** | ${cell(p, 'dark')} | ${cell(p, 'light')} |`);
             const marker = '<!-- labdex-screenshots -->';
             const body = [
               marker,

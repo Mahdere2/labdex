@@ -133,7 +133,7 @@ cd frontend && npm install && npm run dev   # proxies /api to :8000
 
 Tests: `cd backend && uv run pytest`
 
-Pull requests that touch the UI or backend get a comment with screenshots of the main pages (demo data, dark and light), updated on every push. The images live on the `pr-screenshots` branch. To take them locally: start Labdex with `LABDEX_DEMO=1`, then `cd frontend && npm install --no-save playwright && npx playwright install chromium && node scripts/screenshots.mjs http://127.0.0.1:8000 screenshots`.
+Pull requests that touch the UI or backend get a comment with screenshots of the main pages (demo data; dark, and light once the UI has a light theme), updated on every push. The images live on the `pr-screenshots` branch. To take them locally: start Labdex with `LABDEX_DEMO=1`, then `cd frontend && npm install --no-save playwright && npx playwright install chromium && node scripts/screenshots.mjs http://127.0.0.1:8000 screenshots`.
 
 Code, comments, commits, issues, pull requests and docs are in English. English is also the default UI language and the fallback for translations. The UI can be switched to other languages in the header; see [docs/TRANSLATING.md](docs/TRANSLATING.md) to add or improve one.
 
