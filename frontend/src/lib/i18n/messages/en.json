@@ -10,7 +10,9 @@
   "inventory": {
     "title": "Inventory",
     "search": "Search…",
-    "empty": "No data yet. Start a scan under \"Changes\"."
+    "empty": "No data yet. Start a scan under \"Changes\".",
+    "rackula": "Rack layout for Rackula",
+    "rackula_hint": "Download the physical hosts as a starting layout for Rackula (.Rackula.zip)"
   },
   "changes": {
     "title": "Changes since the last scan",
