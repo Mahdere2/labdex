@@ -132,7 +132,7 @@ Local DNS records and DHCP leases complete the picture of names and addresses. E
 
 The same note on plain HTTP applies: the password crosses the network unencrypted with an `http://` URL.
 
-Labdex has no login yet: run it on your LAN or behind your reverse proxy with authentication.
+Labdex has no login by default: run it on your LAN, behind your reverse proxy with authentication, or turn on the built-in login (see [Login](#login)).
 
 ### Scans and history
 
@@ -159,6 +159,27 @@ Labdex can write its documentation as plain Markdown: an overview `README.md` wi
 ### Rack layout for Rackula
 
 "Rack layout for Rackula" on the inventory page (or `GET /api/export/rackula.zip?height=42`) downloads `homelab.Rackula.zip`, which [Rackula](https://github.com/RackulaLives/Rackula) opens as a layout. It contains your physical machines: Proxmox nodes, and Linux or Docker hosts that do not run on a VM, an LXC or another known host (a host with the same name as a Proxmox node counts as that node). Labdex does not know where they sit or how tall they are, so each one is a 1U server stacked from the top of a 19" rack, with what Labdex knows about it in its notes (CPUs and RAM for Proxmox nodes, OS, kernel and address for Linux hosts). Move and resize them in Rackula. Placement ids stay the same between exports.
+
+
+## Login
+
+Set `LABDEX_AUTH` to choose how Labdex is protected:
+
+| `LABDEX_AUTH` | What happens |
+| --- | --- |
+| `none` (default) | No login. Only for a trusted network or behind a proxy that already asks for a login. |
+| `password` | One user, one password. Labdex shows a sign-in page. |
+| `proxy` | A reverse proxy with forward auth (Authelia, Authentik, oauth2-proxy, …) logs you in and passes the user name in a header. |
+
+**Password:** create a hash and put it into `LABDEX_PASSWORD_HASH` (in Compose, write every `$` as `$$`):
+
+```sh
+docker run --rm -it ghcr.io/darknesshyper/labdex:main python -m app.auth
+```
+
+`LABDEX_PASSWORD` (plain text) works too, but the hash keeps the password out of your Compose file. Labdex refuses to start in `password` mode without one of them. Sessions last 30 days in an HttpOnly, SameSite=Strict cookie signed with a key in the data folder (`session.key`); write requests also need a header that only the Labdex UI sends. After five wrong passwords from one address, logins from it pause for a minute. If TLS ends at your proxy, set `LABDEX_SECURE_COOKIES=true` so the cookie is only sent over HTTPS.
+
+**Forward auth:** Labdex trusts the header named in `LABDEX_AUTH_PROXY_HEADER` (default `Remote-User`). Anyone who can reach Labdex directly could send that header too, so make Labdex reachable only through the proxy, or list the proxy's address in `LABDEX_AUTH_TRUSTED_PROXIES` (comma-separated IPs or CIDRs, e.g. `172.18.0.0/16`).
 
 ## Security
 
