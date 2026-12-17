@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, type EntityDetail } from '#lib/api.js';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
+	import KindIcon from '#lib/components/KindIcon.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import {
 		composeError,
@@ -61,30 +63,33 @@
 </script>
 
 {#if detail}
-	<p class="text-sm text-zinc-400">{kindLabel(detail.entity.kind)}</p>
-	<h1 class="mb-6 text-2xl font-semibold">{detail.entity.name}</h1>
+	<p class="flex items-center gap-1.5 text-sm text-muted">
+		<KindIcon kind={detail.entity.kind} size={14} />
+		{kindLabel(detail.entity.kind)}
+		<span class="text-subtle">· {detail.entity.source}</span>
+	</p>
+	<h1 class="mb-6 text-2xl font-semibold tracking-tight break-all">{detail.entity.name}</h1>
 
 	<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
 		<div class="space-y-4">
 			{#each sections as [key, fields] (key)}
-				<section class="rounded-lg border border-zinc-800 p-4">
-					<h2 class="mb-3 text-sm font-medium text-zinc-400">
+				<section class="card">
+					<h2 class="card-title">
 						{sectionLabel(key)}
 					</h2>
-					<dl class="grid grid-cols-[11rem_1fr] gap-x-4 gap-y-2 text-sm">
+					<dl class="grid grid-cols-1 sm:grid-cols-[11rem_1fr] gap-x-4 gap-y-2 text-sm">
 						{#each fields as [field, value] (field)}
-							<dt class="text-zinc-400">{label(field)}</dt>
+							<dt class="text-muted">{label(field)}</dt>
 							<dd class="min-w-0">
 								{#if field === 'files' && Array.isArray(value)}
 									<div class="space-y-3">
 										{#each value as file, i (i)}
 											<div>
-												<p class="mb-1 font-mono text-xs text-zinc-400">{file.path}</p>
+												<p class="mb-1 font-mono text-xs text-muted">{file.path}</p>
 												{#if file.content}
-													<pre
-														class="overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900 p-3 font-mono text-xs leading-relaxed">{file.content}</pre>
+													<CodeBlock code={file.content} />
 												{:else}
-													<p class="text-xs text-amber-400">
+													<p class="text-xs text-amber-700 dark:text-amber-400">
 														{composeError(file.error)}
 													</p>
 												{/if}
@@ -93,7 +98,7 @@
 									</div>
 								{:else if isTable(value)}
 									<table class="w-full text-left font-mono text-xs">
-										<thead class="text-zinc-500">
+										<thead class="text-subtle">
 											<tr>
 												{#each Object.keys(value[0]) as col (col)}
 													<th class="pr-4 pb-1 font-normal">{label(col)}</th>
@@ -113,12 +118,12 @@
 								{:else if isObject(value)}
 									<dl class="grid grid-cols-[auto_1fr] gap-x-3 font-mono text-xs">
 										{#each Object.entries(value) as [k, v] (k)}
-											<dt class="text-zinc-400">{k}</dt>
+											<dt class="text-muted">{k}</dt>
 											<dd class="break-all">{formatValue(k, v)}</dd>
 										{/each}
 									</dl>
 									{#if field === 'env' && envUnfiltered}
-										<p class="mt-1 text-xs text-amber-400">
+										<p class="mt-1 text-xs text-amber-700 dark:text-amber-400">
 											{t('entity.env_unfiltered')}
 										</p>
 									{/if}
@@ -132,21 +137,20 @@
 			{/each}
 			{#if detail.compose_service}
 				{@const cs = detail.compose_service}
-				<section class="rounded-lg border border-zinc-800 p-4">
+				<section class="card">
 					<div class="mb-3 flex items-baseline justify-between gap-4">
-						<h2 class="text-sm font-medium text-zinc-400">{t('entity.compose_definition')}</h2>
-						<a href="/entity/?id={cs.project.id}" class="text-xs text-indigo-400 hover:underline"
+						<h2 class="card-title mb-0">{t('entity.compose_definition')}</h2>
+						<a href="/entity/?id={cs.project.id}" class="text-xs text-link hover:underline"
 							>{t('entity.full_file', { name: cs.project.name })}</a
 						>
 					</div>
 					{#each cs.blocks as b (b.path)}
 						{#if cs.blocks.length > 1}
-							<p class="mb-1 font-mono text-xs text-zinc-400">{b.path}</p>
+							<p class="mb-1 font-mono text-xs text-muted">{b.path}</p>
 						{/if}
-						<pre
-							class="mb-3 overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900 p-3 font-mono text-xs leading-relaxed">{b.yaml}</pre>
+						<div class="mb-3"><CodeBlock code={b.yaml} /></div>
 					{:else}
-						<p class="text-xs text-amber-400">{composeError(cs.reason ?? '')}</p>
+						<p class="text-xs text-amber-700 dark:text-amber-400">{composeError(cs.reason ?? '')}</p>
 					{/each}
 				</section>
 			{/if}
@@ -154,14 +158,14 @@
 
 		<div class="space-y-6">
 			{#if detail.related.length}
-				<section class="rounded-lg border border-zinc-800 p-4">
-					<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('entity.related')}</h2>
+				<section class="card">
+					<h2 class="card-title">{t('entity.related')}</h2>
 					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
 						{#each detail.related as r, i (i)}
-							<dt class="text-zinc-400">{relationLabel(r.type, r.direction)}</dt>
+							<dt class="text-muted">{relationLabel(r.type, r.direction)}</dt>
 							<dd>
 								<a href="/entity/?id={r.entity.id}" class="hover:underline">{r.entity.name}</a>
-								<span class="text-xs text-zinc-500"
+								<span class="text-xs text-subtle"
 									>{kindLabel(r.entity.kind)}</span
 								>
 							</dd>
@@ -169,19 +173,19 @@
 					</dl>
 				</section>
 			{/if}
-			<section class="rounded-lg border border-zinc-800 p-4">
-				<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('entity.notes')}</h2>
+			<section class="card">
+				<h2 class="card-title">{t('entity.notes')}</h2>
 				<textarea
 					bind:value={note}
 					rows="8"
-					class="w-full rounded-md border border-zinc-700 bg-zinc-900 p-2 font-mono text-sm"
+					class="input w-full p-2 font-mono"
 				></textarea>
-				<button onclick={save} class="mt-2 rounded-md bg-indigo-600 px-3 py-1.5 text-sm"
+				<button onclick={save} class="btn btn-primary mt-2"
 					>{saved ? t('entity.saved') : t('entity.save')}</button
 				>
 			</section>
-			<section class="rounded-lg border border-zinc-800 p-4">
-				<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('entity.history')}</h2>
+			<section class="card">
+				<h2 class="card-title">{t('entity.history')}</h2>
 				<ul class="space-y-2 text-sm">
 					{#each detail.changes as c, i (i)}
 						<li>

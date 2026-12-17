@@ -5,12 +5,16 @@
     "changes": "Changes",
     "language": "Language",
     "export": "Export",
-    "export_hint": "Download the documentation as Markdown (ZIP)"
+    "export_hint": "Download the documentation as Markdown (ZIP)",
+    "main": "Main navigation"
   },
   "inventory": {
     "title": "Inventory",
     "search": "Search…",
-    "empty": "No data yet. Start a scan under \"Changes\"."
+    "empty": "No data yet. Start a scan under \"Changes\".",
+    "loading": "Loading…",
+    "no_match": "Nothing matches \"{query}\".",
+    "count": "{count} items"
   },
   "changes": {
     "title": "Changes since the last scan",
@@ -36,11 +40,14 @@
     "save": "Save",
     "saved": "Saved",
     "history": "History",
-    "history_entry": "Scan {id}: {change} {fields}"
+    "history_entry": "Scan {id}: {change} {fields}",
+    "show_more": "Show all {count} lines",
+    "show_less": "Show less"
   },
   "topology": {
     "title": "Topology",
-    "route": "Route"
+    "route": "Route",
+    "legend": "Legend"
   },
   "value": {
     "yes": "yes",
@@ -184,5 +191,11 @@
     "traefik": "Traefik",
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
+  },
+  "theme": {
+    "toggle": "Theme: {mode}. Click to change.",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
   }
 }

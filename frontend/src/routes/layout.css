@@ -1,1 +1,109 @@
 @import "tailwindcss";
+
+/* Dark mode follows the `dark` class on <html>, set from the system setting or the header toggle. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Utilities like bg-surface or text-muted read these variables, so the dark
+   theme only has to override the variables, not every class. */
+@theme {
+  --color-bg: #fafaf9;
+  --color-surface: #ffffff;
+  --color-surface-2: #f4f4f5;
+  --color-line: #e4e4e7;
+  --color-line-strong: #d4d4d8;
+  --color-fg: #18181b;
+  --color-muted: #52525b;
+  --color-subtle: #71717a;
+  --color-accent: #b45309;
+  --color-accent-hover: #92400e;
+  --color-accent-fg: #ffffff;
+  --color-accent-soft: #fef3c7;
+  --color-link: #b45309;
+
+  --radius-card: 0.75rem;
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root.dark {
+  --color-bg: #09090b;
+  --color-surface: #111113;
+  --color-surface-2: #1f1f23;
+  --color-line: #27272a;
+  --color-line-strong: #3f3f46;
+  --color-fg: #f4f4f5;
+  --color-muted: #a1a1aa;
+  --color-subtle: #8b8b94;
+  --color-accent: #f59e0b;
+  --color-accent-hover: #fbbf24;
+  --color-accent-fg: #18181b;
+  --color-accent-soft: #451a03;
+  --color-link: #fbbf24;
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  .card {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    padding: 1rem;
+  }
+  .card-title {
+    margin-bottom: 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .btn {
+    border-radius: 0.375rem;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .btn-primary {
+    background: var(--color-accent);
+    color: var(--color-accent-fg);
+  }
+  .btn-primary:hover {
+    background: var(--color-accent-hover);
+  }
+  .btn-primary:disabled {
+    opacity: 0.5;
+  }
+  .input {
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.375rem;
+    background: var(--color-surface);
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+  }
+}
+
+/* Topology graph (Svelte Flow) in the current theme. */
+.svelte-flow {
+	--xy-background-color: var(--color-surface);
+	--xy-background-pattern-dots-color: var(--color-line-strong);
+	--xy-edge-stroke: var(--color-subtle);
+	--xy-edge-label-background-color: var(--color-surface);
+	--xy-edge-label-color: var(--color-muted);
+	--xy-controls-button-background-color: var(--color-surface);
+	--xy-controls-button-background-color-hover: var(--color-surface-2);
+	--xy-controls-button-color: var(--color-fg);
+	--xy-controls-button-border-color: var(--color-line);
+	--xy-attribution-background-color: transparent;
+}
