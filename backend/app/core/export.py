@@ -23,8 +23,8 @@ from typing import Any
 
 from sqlmodel import Session, select
 
-from app.config import ExportConfig
-from app.core.runbook import all_runbooks
+from app.config import ExportConfig, settings
+from app.core.runbook import export_runbooks
 from app.models import Entity, EntitySnapshot, Note, Relation, Scan
 
 log = logging.getLogger("labdex.export")
@@ -198,7 +198,7 @@ def build_export(session: Session) -> dict[str, str]:
             lines += ["", _section(key, value)]
         files[path] = "\n".join(lines) + footer
 
-    books = all_runbooks(session)
+    books = export_runbooks(session, settings.runbook_max_age_days)
     book_paths: dict[int, str] = {}
     taken: set[str] = set()
     for book in books:
@@ -232,6 +232,25 @@ def build_export(session: Session) -> dict[str, str]:
     return files
 
 
+def _kept_note(kept: dict[str, Any]) -> list[str]:
+    """Why this runbook is older than the rest of the export."""
+    date = kept["started_at"][:10]
+    lines = [
+        f"> **Kept from scan {kept['scan_id']} ({date}):** the latest scan could not read "
+        + ", ".join(f"`{s}`" for s in kept["failed"])
+        + ", so this is the last complete runbook for this host.",
+    ]
+    if kept.get("stale"):
+        lines += [
+            ">",
+            (
+                "> **Outdated:** this runbook has not been refreshed for a while. Fix the "
+                "source and scan again."
+            ),
+        ]
+    return [*lines, ""]
+
+
 def _runbook_md(book: dict[str, Any], host_page: str | None) -> str:
     """A host's rebuild runbook as a Markdown checklist."""
     host = book["host"]
@@ -250,6 +269,7 @@ def _runbook_md(book: dict[str, Any], host_page: str | None) -> str:
             if book.get("incomplete")
             else []
         ),
+        *(_kept_note(book["kept_from"]) if book.get("kept_from") else []),
         "## Machine",
         "",
         "| Key | Value |",

@@ -89,3 +89,16 @@ class Setting(SQLModel, table=True):
 
     key: str = Field(primary_key=True)
     value: str
+
+
+class RunbookSnapshot(SQLModel, table=True):
+    """The last runbook of a host built from a scan in which all of its sources were read.
+
+    The export falls back to it when a later scan misses one of those sources, so a partial
+    scan never replaces a complete runbook with a gappy one."""
+
+    host_id: int = Field(foreign_key="entity.id", primary_key=True)
+    scan_id: int
+    scan_started_at: datetime
+    sources: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    book: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
