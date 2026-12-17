@@ -10,7 +10,8 @@
 		{ href: '/', key: 'nav.inventory' },
 		{ href: '/topology/', key: 'nav.topology' },
 		{ href: '/changes/', key: 'nav.changes' },
-		{ href: '/runbooks/', key: 'nav.runbooks' }
+		{ href: '/runbooks/', key: 'nav.runbooks' },
+		{ href: '/security/', key: 'nav.security' }
 	];
 </script>
 

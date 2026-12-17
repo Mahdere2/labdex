@@ -12,6 +12,7 @@ from app.core.compose import service_blocks
 from app.core.export import build_export, export_after_scan, export_zip
 from app.core.runbook import Inventory, build_runbook, stored_tasks
 from app.core.scan import run_scan
+from app.core.security import security_findings
 from app.db import get_session
 from app.models import Change, Entity, EntitySnapshot, Note, Relation, RunbookTask, Scan, now
 
@@ -84,6 +85,7 @@ def get_entity(entity_id: int, session: SessionDep) -> dict[str, Any]:
         "compose_service": _compose_service(session, entity, attributes, related),
         "note": note.markdown if note else "",
         "changes": changes,
+        "findings": security_findings(session, entity_id),
     }
 
 
@@ -298,3 +300,8 @@ def delete_task(host_id: int, key: str, session: SessionDep) -> dict[str, Any]:
     session.delete(row)
     session.commit()
     return _runbook(session, host_id)
+
+
+@router.get("/security")
+def list_security(session: SessionDep) -> list[dict[str, Any]]:
+    return security_findings(session)

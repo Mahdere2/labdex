@@ -6,7 +6,8 @@
     "language": "Language",
     "export": "Export",
     "export_hint": "Download the documentation as Markdown (ZIP)",
-    "runbooks": "Runbooks"
+    "runbooks": "Runbooks",
+    "security": "Security"
   },
   "inventory": {
     "title": "Inventory",
@@ -237,6 +238,26 @@
       "backup": "Check that every path in the backup list is in a working backup."
     },
     "incomplete": "The last scan could not read every source, so parts of this host may be missing. Fix the source and scan again before you rely on this runbook."
+  },
+  "security": {
+    "title": "Security hints",
+    "intro": "Things worth a second look, taken from the latest scan. Labdex is not a vulnerability scanner.",
+    "none": "No hints for the latest scan.",
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "kind": {
+      "privileged": "Runs privileged: full access to the host.",
+      "docker_socket": "Docker socket mounted read-write at {target}: the container controls the host's Docker.",
+      "host_network": "Uses the host network: every port it opens is reachable.",
+      "open_port": "Port {ports} is published on all interfaces without a proxy route.",
+      "proxy_bypass": "Port {ports} is published on all interfaces although a proxy route exists: it can be reached without the proxy.",
+      "unpinned_image": "Image {image} has no version tag: a rebuild can pull something else.",
+      "old_image": "Image built on {date}, more than a year ago."
+    },
+    "load_failed": "Could not load security hints: {error}"
   },
   "schedule": {
     "title": "Scheduled scans",

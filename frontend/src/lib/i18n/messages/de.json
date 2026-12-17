@@ -6,7 +6,8 @@
     "language": "Sprache",
     "export": "Export",
     "export_hint": "Dokumentation als Markdown herunterladen (ZIP)",
-    "runbooks": "Runbooks"
+    "runbooks": "Runbooks",
+    "security": "Sicherheit"
   },
   "inventory": {
     "title": "Inventar",
@@ -237,6 +238,26 @@
       "backup": "Prüfen, ob jeder Pfad der Backup-Liste in einem funktionierenden Backup liegt."
     },
     "incomplete": "Der letzte Scan konnte nicht alle Quellen lesen, daher können Teile dieses Hosts fehlen. Behebe die Quelle und scanne erneut, bevor du dich auf dieses Runbook verlässt."
+  },
+  "security": {
+    "title": "Sicherheitshinweise",
+    "intro": "Dinge, die einen zweiten Blick wert sind, aus dem letzten Scan. Labdex ist kein Schwachstellenscanner.",
+    "none": "Keine Hinweise im letzten Scan.",
+    "severity": {
+      "high": "Hoch",
+      "medium": "Mittel",
+      "low": "Niedrig"
+    },
+    "kind": {
+      "privileged": "Läuft privilegiert: voller Zugriff auf den Host.",
+      "docker_socket": "Docker-Socket beschreibbar unter {target} eingebunden: der Container steuert Docker auf dem Host.",
+      "host_network": "Nutzt das Host-Netzwerk: jeder geöffnete Port ist erreichbar.",
+      "open_port": "Port {ports} ist auf allen Schnittstellen veröffentlicht, ohne Proxy-Route.",
+      "proxy_bypass": "Port {ports} ist auf allen Schnittstellen veröffentlicht, obwohl eine Proxy-Route existiert: er ist am Proxy vorbei erreichbar.",
+      "unpinned_image": "Image {image} hat keinen Versions-Tag: ein Neuaufbau kann etwas anderes ziehen.",
+      "old_image": "Image gebaut am {date}, vor über einem Jahr."
+    },
+    "load_failed": "Sicherheitshinweise konnten nicht geladen werden: {error}"
   },
   "schedule": {
     "title": "Geplante Scans",

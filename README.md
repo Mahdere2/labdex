@@ -162,6 +162,18 @@ Labdex can write its documentation as plain Markdown: an overview `README.md` wi
 - Values of variables that look like secrets (`*PASSWORD*`, `*TOKEN*`, `*KEY*`, …) are masked before they are stored.
 - No telemetry. Everything stays on your machine.
 
+### Security hints
+
+The "Security" page (and a box on each container's page, `GET /api/security`) lists things from the latest scan that are worth a second look. Labdex is not a vulnerability scanner: it only uses what it already knows from the inside.
+
+| Severity | Hint |
+| --- | --- |
+| High | Privileged container; Docker socket mounted read-write |
+| Medium | Host network; port published on all interfaces without a reverse-proxy route |
+| Low | Port published on all interfaces although a proxy route exists (bypass); image without version tag or digest (`latest`); image built more than a year before the scan |
+
+Ports 80 and 443 are not reported, since that is usually the proxy itself. Ports bound to a single address (e.g. `127.0.0.1`) are not reported either.
+
 ## Roadmap
 
 - **v0.1 Core:** Proxmox and Docker collectors, matcher, SQLite, API, demo homelab
