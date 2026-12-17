@@ -7,10 +7,18 @@
 	let error = $state('');
 	let busy = $state(false);
 
-	// Only same-site paths, so the login cannot be used to send people elsewhere.
+	let input = $state<HTMLInputElement>();
+
+	// Only paths on this origin, so the login cannot be used to send people elsewhere.
+	// Parsing with URL also catches tricks like "/\\evil.example" that browsers treat as "//".
 	const next = $derived.by(() => {
 		const n = page.url.searchParams.get('next') ?? '/';
-		return n.startsWith('/') && !n.startsWith('//') ? n : '/';
+		try {
+			const url = new URL(n, location.origin);
+			return url.origin === location.origin ? url.pathname + url.search + url.hash : '/';
+		} catch {
+			return '/';
+		}
 	});
 
 	async function submit(event: SubmitEvent) {
@@ -22,9 +30,11 @@
 			location.href = next;
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
+			password = '';
 		} finally {
 			busy = false;
 		}
+		if (error) input?.focus();
 	}
 </script>
 
@@ -39,14 +49,17 @@
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				type="password"
+				bind:this={input}
 				bind:value={password}
+				aria-invalid={error ? true : undefined}
+				aria-describedby={error ? 'login-error' : undefined}
 				autocomplete="current-password"
 				required
 				autofocus
 				class="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
 			/>
 		</label>
-		{#if error}<p class="text-sm text-red-400" role="alert">{error}</p>{/if}
+		{#if error}<p id="login-error" class="text-sm text-red-400" role="alert">{error}</p>{/if}
 		<button class="w-full rounded-md bg-indigo-600 px-3 py-1.5 text-sm disabled:opacity-50" disabled={busy}>{t('login.submit')}</button>
 	</form>
 </div>

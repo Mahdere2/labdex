@@ -18,6 +18,8 @@ import getpass
 import hashlib
 import hmac
 import ipaddress
+import logging
+import os
 import secrets
 import sys
 import threading
@@ -30,6 +32,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from app.config import settings
+
+log = logging.getLogger(__name__)
 
 COOKIE = "labdex_session"
 CSRF_HEADER = "X-Labdex-CSRF"
@@ -83,14 +87,30 @@ def _password_hash() -> str | None:
 _state: dict[str, str | None] = {}
 
 
+_secret_lock = threading.Lock()
+
+
 def _secret() -> bytes:
-    """Signing key for session cookies, created once in the data directory."""
+    """Signing key for session cookies, created once in the data directory.
+
+    The file is created with O_EXCL and mode 0600 in one step, so it is never readable by others
+    and two workers starting at once cannot overwrite each other's key.
+    """
     path = settings.data_dir / "session.key"
-    if not path.exists():
-        settings.data_dir.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(secrets.token_bytes(32))
-        path.chmod(0o600)
-    return path.read_bytes()
+    with _secret_lock:
+        if not path.exists():
+            settings.data_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                pass  # another process won the race: use its key
+            else:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(secrets.token_bytes(32))
+        key = path.read_bytes()
+    if len(key) < 32:
+        raise RuntimeError(f"{path} is shorter than 32 bytes; delete it to create a new key")
+    return key
 
 
 def _sign(payload: str) -> str:
@@ -141,16 +161,30 @@ def _record_failure(client: str) -> None:
 # --- Proxy mode -----------------------------------------------------------------------------
 
 
+def trusted_networks(raw: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """Parse LABDEX_AUTH_TRUSTED_PROXIES. Invalid entries are skipped with a warning."""
+    networks = []
+    for entry in (e.strip() for e in raw.split(",")):
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            log.warning("Ignoring invalid entry in LABDEX_AUTH_TRUSTED_PROXIES: %r", entry)
+    return networks
+
+
 def _from_trusted_proxy(request: Request) -> bool:
-    trusted = [n.strip() for n in settings.auth_trusted_proxies.split(",") if n.strip()]
-    if not trusted:
+    if not settings.auth_trusted_proxies.strip():
         return True
+    # Fail closed: if every entry is invalid, no address is trusted.
+    networks = trusted_networks(settings.auth_trusted_proxies)
     host = request.client.host if request.client else ""
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
         return False
-    return any(address in ipaddress.ip_network(net, strict=False) for net in trusted)
+    return any(address in net for net in networks)
 
 
 def current_user(request: Request) -> str | None:
@@ -173,7 +207,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if settings.auth == "none" or not path.startswith("/api/") or path in PUBLIC_PATHS:
             return await call_next(request)
         if current_user(request) is None:
-            return JSONResponse({"detail": "Not logged in"}, status_code=401)
+            return JSONResponse({"detail": "Not logged in", "mode": settings.auth}, status_code=401)
         if (
             settings.auth == "password"
             and request.method not in SAFE_METHODS
@@ -225,7 +259,9 @@ def login(body: LoginIn, request: Request, response: Response) -> dict[str, str]
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict[str, bool]:
+def logout(request: Request, response: Response) -> dict[str, bool]:
+    if request.headers.get(CSRF_HEADER) != "1":
+        raise HTTPException(403, "Missing CSRF header")
     response.delete_cookie(COOKIE, path="/")
     return {"ok": True}
 

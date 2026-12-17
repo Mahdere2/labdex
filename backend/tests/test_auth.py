@@ -49,8 +49,12 @@ def test_password_mode(password_client):
     assert c.post("/api/scans").status_code == 403  # writes need the CSRF header
     assert c.post("/api/scans", headers=CSRF).status_code == 200
 
-    c.post("/api/auth/logout")
-    assert c.get("/api/entities").status_code == 401
+    assert c.post("/api/auth/logout").status_code == 403  # logout needs the CSRF header too
+    assert c.get("/api/entities").status_code == 200
+    c.post("/api/auth/logout", headers=CSRF)
+    r = c.get("/api/entities")
+    assert r.status_code == 401
+    assert r.json()["mode"] == "password"
 
 
 def test_login_is_rate_limited(password_client):
@@ -71,6 +75,23 @@ def test_proxy_mode(client, monkeypatch):
     monkeypatch.setattr(settings, "auth_trusted_proxies", "10.0.0.0/8")
     # The test client connects from "testclient", which is not in 10.0.0.0/8.
     assert client.get("/api/entities", headers={"Remote-User": "david"}).status_code == 401
+
+
+def test_invalid_trusted_proxies_fail_closed(client, monkeypatch):
+    monkeypatch.setattr(settings, "auth", "proxy")
+    monkeypatch.setattr(settings, "auth_trusted_proxies", "not-a-network")
+    assert client.get("/api/entities", headers={"Remote-User": "david"}).status_code == 401
+    nets = auth.trusted_networks("10.0.0.0/8, bogus, ::1")
+    assert [str(n) for n in nets] == ["10.0.0.0/8", "::1/128"]
+
+
+def test_session_key_is_private_and_stable(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    key = auth._secret()
+    path = tmp_path / "session.key"
+    assert len(key) == 32
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert auth._secret() == key
 
 
 def test_password_mode_needs_a_password(engine, monkeypatch):

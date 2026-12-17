@@ -16,12 +16,17 @@
 	let auth = $state<AuthInfo | null>(null);
 	const onLogin = $derived(page.url.pathname.startsWith('/login'));
 	$effect(() => {
-		api.me().then((a) => {
-			auth = a;
-			if (a.user === null && !location.pathname.startsWith('/login')) {
-				location.href = `/login/?next=${encodeURIComponent(location.pathname + location.search)}`;
-			}
-		});
+		api
+			.me()
+			.then((a) => {
+				auth = a;
+				if (a.mode === 'password' && a.user === null && !location.pathname.startsWith('/login')) {
+					location.href = `/login/?next=${encodeURIComponent(location.pathname + location.search)}`;
+				}
+			})
+			.catch(() => {
+				// The pages show their own load errors; the header just stays without a user.
+			});
 	});
 
 	async function logout() {
@@ -79,6 +84,11 @@
 		{/if}
 	</header>
 	<main class="mx-auto max-w-6xl p-6">
+		{#if auth?.mode === 'proxy' && auth.user === null}
+			<p class="mb-4 rounded-md border border-amber-700 bg-amber-950 p-3 text-sm text-amber-200" role="alert">
+				{t('login.proxy_required')}
+			</p>
+		{/if}
 		{@render children()}
 	</main>
 </div>

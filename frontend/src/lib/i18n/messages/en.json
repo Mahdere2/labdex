@@ -189,6 +189,7 @@
     "title": "Sign in to Labdex",
     "password": "Password",
     "submit": "Sign in",
-    "logout": "Sign out"
+    "logout": "Sign out",
+    "proxy_required": "You are not logged in. Open Labdex through your reverse proxy so it can sign you in."
   }
 }

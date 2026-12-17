@@ -59,12 +59,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // The header proves the request comes from this UI (see backend app/auth.py).
     headers: { "Content-Type": "application/json", "X-Labdex-CSRF": "1" },
   });
-  if (res.status === 401 && !path.startsWith("/auth/")) {
-    const next = location.pathname + location.search;
-    location.href = `/login/?next=${encodeURIComponent(next)}`;
-  }
   if (!res.ok) {
     const body = await res.json().catch(() => null);
+    // Only password mode has a login page; in proxy mode the proxy must log the user in.
+    if (
+      res.status === 401 &&
+      body?.mode === "password" &&
+      !path.startsWith("/auth/")
+    ) {
+      const next = location.pathname + location.search;
+      location.href = `/login/?next=${encodeURIComponent(next)}`;
+    }
     throw new Error(body?.detail ?? `${res.status} ${res.statusText}`);
   }
   return res.json();
