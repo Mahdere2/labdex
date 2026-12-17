@@ -24,6 +24,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.config import ExportConfig
+from app.core.runbook import all_runbooks
 from app.models import Entity, EntitySnapshot, Note, Relation, Scan
 
 log = logging.getLogger("labdex.export")
@@ -38,14 +39,18 @@ KIND_TITLES = {
     "compose_project": "Compose projects",
     "service": "Services",
     "domain": "Domains",
+    "dns_record": "DNS records",
+    "dhcp_lease": "DHCP leases",
 }
 RELATION_TEXT = {
     "runs_on": "runs on",
     "routes_to": "routes to",
     "depends_on": "depends on",
     "member_of": "member of",
+    "resolves_to": "resolves to",
 }
 MANIFEST = ".labdex-export"
+DIAGRAM_HIDDEN = {"dns_record", "dhcp_lease"}
 
 
 def _slug(value: str) -> str:
@@ -193,8 +198,97 @@ def build_export(session: Session) -> dict[str, str]:
             lines += ["", _section(key, value)]
         files[path] = "\n".join(lines) + footer
 
+    books = all_runbooks(session)
+    book_paths: dict[int, str] = {}
+    taken: set[str] = set()
+    for book in books:
+        host = book["host"]
+        path = f"runbook/{_slug(host['name'])}.md"
+        if path in taken:
+            base = f"runbook/{_slug(host['name'])}-{host['kind']}-{host['id']}"
+            path, n = f"{base}.md", 2
+            while path in taken:
+                path, n = f"{base}-{n}.md", n + 1
+        taken.add(path)
+        book_paths[host["id"]] = path
+    for book in books:
+        path = book_paths[book["host"]["id"]]
+        host_page = paths.get(book["host"]["id"])
+        files[path] = _runbook_md(book, host_page) + footer
+        if host_page:
+            files[host_page] = files[host_page].replace(
+                footer, f"\n\n[Rebuild runbook](../{path})" + footer, 1
+            )
+
     files["README.md"] = _overview(scan, entities, relations, paths, stamp) + footer
+    if books:
+        files["README.md"] = files["README.md"].replace(
+            footer,
+            "\n\n## Rebuild runbooks\n\n"
+            + "\n".join(f"- [{b['host']['name']}]({book_paths[b['host']['id']]})" for b in books)
+            + footer,
+            1,
+        )
     return files
+
+
+def _runbook_md(book: dict[str, Any], host_page: str | None) -> str:
+    """A host's rebuild runbook as a Markdown checklist."""
+    host = book["host"]
+    title = f"[{host['name']}](../{host_page})" if host_page else host["name"]
+    lines = [
+        f"# Rebuild {host['name']}",
+        "",
+        f"If {title} dies, this is how to rebuild it from the last scan.",
+        "",
+        *(
+            [
+                "> **Incomplete:** the last scan could not read every source, so parts of this "
+                "host may be missing. " + "; ".join(book.get("scan_errors") or []),
+                "",
+            ]
+            if book.get("incomplete")
+            else []
+        ),
+        "## Machine",
+        "",
+        "| Key | Value |",
+        "|---|---|",
+        *(f"| {k} | {_cell(v)} |" for k, v in book["machine"].items()),
+    ]
+    if book["packages"]:
+        lines += [
+            "",
+            "## Packages",
+            "",
+            "Installed by hand on top of the base system:",
+            "",
+            _fence("apt install " + " ".join(book["packages"]), "sh"),
+        ]
+    if "docker_version" in book["machine"]:
+        version = book["machine"]["docker_version"]
+        lines += ["", f"Install Docker Engine {version} or newer with the Compose plugin."]
+    if book["backup"]:
+        lines += ["", "## Restore data", "", "Restore these from your backup first:", ""]
+        lines += [_table(book["backup"])]
+    if book["steps"]:
+        lines += ["", "## Services, in start order"]
+        for i, step in enumerate(book["steps"], 1):
+            lines += ["", f"### {i}. {step['name']}"]
+            if step["type"] == "compose":
+                lines += ["", f"Compose project with {', '.join(step['containers'])}."]
+            for f in step["files"]:
+                if f.get("content"):
+                    lines += ["", f"**`{f['path']}`**", "", _fence(f["content"], _lang(f["path"]))]
+                else:
+                    lines += ["", f"> `{f.get('path')}` was not readable: {f.get('error')}"]
+            lines += ["", _fence(step["command"], "sh")]
+    if book["routes"]:
+        lines += ["", "## Reverse proxy routes", ""]
+        lines += [_table(book["routes"])]
+    lines += ["", "## Open tasks", ""]
+    lines += [f"- [{'x' if t['done'] else ' '}] {t['text']}" for t in book["tasks"]]
+    return "\n".join(lines)
 
 
 def _iso(value: datetime) -> str:
@@ -214,9 +308,14 @@ def _overview(scan, entities, relations, paths, stamp) -> str:
         lines += ["", "> [!WARNING]", "> Some sources failed in this scan:"]
         lines += [f"> - {err}" for err in scan.errors]
     lines += ["", "## Topology", "", "```mermaid", "flowchart LR"]
+    # DNS records and DHCP leases would flood the diagram; they have their own pages.
+    drawn = {e.id for e in entities if e.kind not in DIAGRAM_HIDDEN}
     for e in entities:
-        lines.append(f'  n{e.id}["{_mermaid_label(e.name)}<br/><small>{e.kind}</small>"]')
+        if e.id in drawn:
+            lines.append(f'  n{e.id}["{_mermaid_label(e.name)}<br/><small>{e.kind}</small>"]')
     for r in relations:
+        if r.from_id not in drawn or r.to_id not in drawn:
+            continue
         lines.append(f"  n{r.from_id} -->|{RELATION_TEXT.get(r.type, r.type)}| n{r.to_id}")
     lines.append("```")
     for kind in sorted(

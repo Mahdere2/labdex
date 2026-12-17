@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, type EntityDetail } from '#lib/api.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import FindingList from '#lib/components/FindingList.svelte';
+	import { i18n, t } from '#lib/i18n/index.svelte.js';
+	import DiffView from '#lib/components/DiffView.svelte';
 	import {
 		composeError,
 		fieldLabel,
@@ -58,11 +60,32 @@
 		(detail?.attributes.config as Row | undefined)?.env_filtered === false
 	);
 	const label = fieldLabel;
+	let runbookHosts = $state<number[]>([]);
+	$effect(() => {
+		api
+			.runbooks()
+			.then((books) => (runbookHosts = books.map((b) => b.id)))
+			.catch(() => (runbookHosts = [])); // the link is optional; the page shows its own errors
+	});
+	// Derived from the entity on screen, so the link never points at the previous one.
+	const hasRunbook = $derived(detail !== null && runbookHosts.includes(detail.entity.id));
+	const changeColor = {
+		added: 'text-emerald-400',
+		removed: 'text-red-400',
+		modified: 'text-amber-400'
+	};
 </script>
 
 {#if detail}
 	<p class="text-sm text-zinc-400">{kindLabel(detail.entity.kind)}</p>
-	<h1 class="mb-6 text-2xl font-semibold">{detail.entity.name}</h1>
+	<div class="mb-6 flex flex-wrap items-baseline justify-between gap-4">
+		<h1 class="text-2xl font-semibold">{detail.entity.name}</h1>
+		{#if hasRunbook}
+			<a href="/runbook/?id={detail.entity.id}" class="text-sm text-indigo-400 hover:underline"
+				>{t('entity.runbook')}</a
+			>
+		{/if}
+	</div>
 
 	<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
 		<div class="space-y-4">
@@ -153,6 +176,12 @@
 		</div>
 
 		<div class="space-y-6">
+			{#if detail.findings.length}
+				<section class="rounded-lg border border-amber-900/60 p-4">
+					<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('security.title')}</h2>
+					<FindingList findings={detail.findings} showEntity={false} />
+				</section>
+			{/if}
 			{#if detail.related.length}
 				<section class="rounded-lg border border-zinc-800 p-4">
 					<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('entity.related')}</h2>
@@ -182,17 +211,24 @@
 			</section>
 			<section class="rounded-lg border border-zinc-800 p-4">
 				<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('entity.history')}</h2>
-				<ul class="space-y-2 text-sm">
+				<ol class="space-y-3 text-sm">
 					{#each detail.changes as c, i (i)}
 						<li>
-							{t('entity.history_entry', {
-								id: c.scan_id,
-								change: t(`change.${c.kind}`),
-								fields: Object.keys(c.diff).join(', ')
-							})}
+							<p>
+								<span class="font-medium {changeColor[c.kind]}">{t(`change.${c.kind}`)}</span>
+								<a href="/changes/?scan={c.scan_id}" class="text-zinc-400 hover:underline"
+									>{t('entity.history_scan', {
+										id: c.scan_id,
+										date: new Date(c.scan_started_at).toLocaleString(i18n.locale)
+									})}</a
+								>
+							</p>
+							{#if c.kind === 'modified'}
+								<div class="mt-1"><DiffView diff={c.diff} /></div>
+							{/if}
 						</li>
 					{/each}
-				</ul>
+				</ol>
 			</section>
 		</div>
 	</div>

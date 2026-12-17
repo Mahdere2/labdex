@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 from typing import Any
+
+# Keys that identify an item in a list of objects, so items can be compared one by one.
+ITEM_KEYS = ("path", "name", "target", "url", "port")
 
 
 def attributes_hash(attributes: dict[str, Any]) -> str:
@@ -10,16 +14,64 @@ def attributes_hash(attributes: dict[str, Any]) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def _item_key(a: list[Any], b: list[Any]) -> str | None:
+    """A key that names every item uniquely on both sides, or None."""
+    if not all(isinstance(i, dict) for i in a + b):
+        return None
+    for key in ITEM_KEYS:
+        if all(
+            all(i.get(key) is not None for i in side)
+            and len({str(i[key]) for i in side}) == len(side)
+            for side in (a, b)
+        ):
+            return key
+    return None
+
+
+def _dump(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, default=str)
+
+
+def _entry(a: Any, b: Any) -> dict[str, Any]:
+    entry: dict[str, Any] = {"old": a, "new": b}
+    if isinstance(a, str) and isinstance(b, str) and ("\n" in a or "\n" in b):
+        # File contents: a unified diff reads better than two walls of text.
+        entry["lines"] = list(
+            difflib.unified_diff(a.splitlines(), b.splitlines(), lineterm="", n=1)
+        )[2:]
+    elif isinstance(a, list) and isinstance(b, list):
+        old, new = [_dump(v) for v in a], [_dump(v) for v in b]
+        entry["added"] = [v for v, d in zip(b, new, strict=True) if d not in old]
+        entry["removed"] = [v for v, d in zip(a, old, strict=True) if d not in new]
+    return entry
+
+
 def diff_attributes(
     old: dict[str, Any], new: dict[str, Any], prefix: str = ""
 ) -> dict[str, dict[str, Any]]:
-    """Field diff with dotted paths for nested sections, e.g. {"image.reference": {old, new}}."""
+    """Field diff with dotted paths, e.g. {"image.reference": {old, new}}.
+
+    Nested objects are followed; lists of objects with an identifying key (path, name, ...)
+    are compared item by item (`files[/srv/a/compose.yaml].content`); other lists get
+    `added`/`removed`, multi-line strings a unified diff in `lines`."""
     changed: dict[str, dict[str, Any]] = {}
     for key in sorted(old.keys() | new.keys()):
         a, b = old.get(key), new.get(key)
         path = f"{prefix}{key}"
+        if a == b:
+            continue
         if isinstance(a, dict) and isinstance(b, dict):
             changed |= diff_attributes(a, b, prefix=f"{path}.")
-        elif a != b:
-            changed[path] = {"old": a, "new": b}
+        elif isinstance(a, list) and isinstance(b, list) and (k := _item_key(a, b)):
+            olds = {str(i[k]): i for i in a}
+            news = {str(i[k]): i for i in b}
+            for ident in sorted(olds.keys() | news.keys()):
+                item_path = f"{path}[{ident}]"
+                x, y = olds.get(ident), news.get(ident)
+                if x is None or y is None:
+                    changed[item_path] = {"old": x, "new": y}
+                elif x != y:
+                    changed |= diff_attributes(x, y, prefix=f"{item_path}.")
+        else:
+            changed[path] = _entry(a, b)
     return changed

@@ -5,7 +5,9 @@
     "changes": "Changes",
     "language": "Language",
     "export": "Export",
-    "export_hint": "Download the documentation as Markdown (ZIP)"
+    "export_hint": "Download the documentation as Markdown (ZIP)",
+    "runbooks": "Runbooks",
+    "security": "Security"
   },
   "inventory": {
     "title": "Inventory",
@@ -15,13 +17,15 @@
     "rackula_hint": "Download the physical hosts as a starting layout for Rackula (.Rackula.zip)"
   },
   "changes": {
-    "title": "Changes since the last scan",
+    "title": "Changes",
     "scan_now": "Scan now",
     "scanning": "Scanning…",
     "scan_failed": "Scan {id} failed",
     "scan_partial": "Scan {id} partly failed",
-    "last_scan": "Last scan: {date}",
-    "none": "No changes."
+    "none": "No changes.",
+    "scan_label": "Scan",
+    "scan_option": "Scan {id} · {date} · {count} changes",
+    "latest": "latest"
   },
   "change": {
     "added": "added",
@@ -38,7 +42,8 @@
     "save": "Save",
     "saved": "Saved",
     "history": "History",
-    "history_entry": "Scan {id}: {change} {fields}"
+    "runbook": "Rebuild runbook",
+    "history_scan": "Scan {id} · {date}"
   },
   "topology": {
     "title": "Topology",
@@ -66,7 +71,9 @@
     "config": "Configuration",
     "compose": "Compose",
     "proxy": "Reverse proxy",
-    "tls": "TLS"
+    "tls": "TLS",
+    "dns": "DNS",
+    "dhcp": "DHCP"
   },
   "field": {
     "reference": "Image",
@@ -137,7 +144,15 @@
     "expires_on": "Expires",
     "forced": "HTTPS forced",
     "active": "Active",
-    "server": "Server"
+    "server": "Server",
+    "node": "Proxmox node",
+    "types": "Record types",
+    "answers": "Answers",
+    "ip": "IP address",
+    "mac": "MAC address",
+    "hostname": "Hostname",
+    "static": "Static",
+    "expires": "Expires"
   },
   "kind": {
     "node": "Proxmox nodes",
@@ -148,7 +163,9 @@
     "service": "systemd services",
     "domain": "Domains",
     "compose_project": "Compose projects",
-    "linux_host": "Linux hosts"
+    "linux_host": "Linux hosts",
+    "dns_record": "DNS records",
+    "dhcp_lease": "DHCP leases"
   },
   "relation": {
     "runs_on": {
@@ -170,6 +187,10 @@
     "mounts": {
       "out": "Uses",
       "in": "Used by"
+    },
+    "resolves_to": {
+      "out": "Resolves to",
+      "in": "Named by"
     }
   },
   "compose_error": {
@@ -186,5 +207,69 @@
     "traefik": "Traefik",
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
+  },
+  "runbook": {
+    "title": "Rebuild runbooks",
+    "intro": "If a machine dies tomorrow, this is how to rebuild it. Generated from the last scan; only the open tasks are yours.",
+    "empty": "No hosts yet. Start a scan under \"Changes\".",
+    "open_tasks": "{count} open tasks",
+    "steps": "{count} services",
+    "heading": "Rebuild {name}",
+    "machine": "Machine",
+    "packages": "Packages installed by hand",
+    "docker": "Install Docker Engine {version} or newer with the Compose plugin.",
+    "backup": "Restore data",
+    "backup_intro": "Restore these from your backup first.",
+    "col_container": "Container",
+    "col_source": "Source",
+    "col_target": "Target",
+    "read_only": "read-only",
+    "services": "Services, in start order",
+    "compose_with": "Compose project with {containers}",
+    "routes": "Reverse proxy routes",
+    "tasks": "Open tasks",
+    "add_task": "Add task",
+    "task_placeholder": "A manual step, e.g. \"Flash the UPS firmware\"",
+    "delete": "Delete",
+    "task": {
+      "secret": "Store {var} of {container} in your password manager; Labdex does not keep it.",
+      "compose_file": "Keep a copy of {path} (Compose project {project}); Labdex could not read it.",
+      "container": "Write down how container {container} is started; it is not part of a Compose project.",
+      "service_files": "Back up {path}: {service} runs from there and it is not part of a package.",
+      "network": "Router and firewall: DHCP reservation or static IP, port forwards, DNS records and firewall rules for this host.",
+      "backup": "Check that every path in the backup list is in a working backup."
+    },
+    "incomplete": "The last scan could not read every source, so parts of this host may be missing. Fix the source and scan again before you rely on this runbook."
+  },
+  "security": {
+    "title": "Security hints",
+    "intro": "Things worth a second look, taken from the latest scan. Labdex is not a vulnerability scanner.",
+    "none": "No hints for the latest scan.",
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "kind": {
+      "privileged": "Runs privileged: full access to the host.",
+      "docker_socket": "Docker socket mounted read-write at {target}: the container controls the host's Docker.",
+      "host_network": "Uses the host network: every port it opens is reachable.",
+      "open_port": "Port {ports} is published on all interfaces without a proxy route.",
+      "proxy_bypass": "Port {ports} is published on all interfaces although a proxy route exists: it can be reached without the proxy.",
+      "unpinned_image": "Image {image} has no version tag: a rebuild can pull something else.",
+      "old_image": "Image built on {date}, more than a year ago."
+    },
+    "load_failed": "Could not load security hints: {error}"
+  },
+  "schedule": {
+    "title": "Scheduled scans",
+    "interval": "Scan every (hours, 0 = off)",
+    "next_run": "Next scan: {date}",
+    "off": "Scheduled scans are off.",
+    "save": "Save",
+    "saved": "Saved"
+  },
+  "diff": {
+    "reordered": "same items, new order"
   }
 }

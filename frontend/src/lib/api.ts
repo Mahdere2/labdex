@@ -6,9 +6,25 @@ export type Entity = {
   name: string;
 };
 
+export type FieldDiff = {
+  old: unknown;
+  new: unknown;
+  added?: unknown[];
+  removed?: unknown[];
+  lines?: string[];
+};
+
 export type Change = {
   kind: "added" | "removed" | "modified";
-  diff: Record<string, { old: unknown; new: unknown }>;
+  diff: Record<string, FieldDiff>;
+  entity: Pick<Entity, "id" | "kind" | "name">;
+};
+
+export type Finding = {
+  severity: "high" | "medium" | "low";
+  kind: string;
+  text: string;
+  params: Record<string, string | number>;
   entity: Pick<Entity, "id" | "kind" | "name">;
 };
 
@@ -29,9 +45,11 @@ export type EntityDetail = {
   }[];
   changes: {
     scan_id: number;
-    kind: string;
-    diff: Record<string, { old: unknown; new: unknown }>;
+    scan_started_at: string;
+    kind: "added" | "removed" | "modified";
+    diff: Record<string, FieldDiff>;
   }[];
+  findings: Finding[];
 };
 
 export type Topology = {
@@ -46,7 +64,57 @@ export type Scan = {
   finished_at: string | null;
   status: "running" | "ok" | "partial" | "failed";
   errors: string[];
+  changes: number;
 };
+
+export type RunbookTask = {
+  key: string;
+  kind: string;
+  params: Record<string, string>;
+  text: string;
+  custom: boolean;
+  done: boolean;
+};
+
+export type RunbookSummary = Pick<Entity, "id" | "kind" | "name"> & {
+  open_tasks: number;
+  steps: number;
+};
+
+export type Runbook = {
+  host: Pick<Entity, "id" | "kind" | "name">;
+  scan_id: number | null;
+  incomplete: boolean;
+  scan_errors: string[];
+  machine: Record<string, unknown>;
+  packages: string[];
+  steps: {
+    type: "compose" | "service";
+    id: number;
+    name: string;
+    working_dir?: string | null;
+    unit?: string | null;
+    containers?: string[];
+    command: string;
+    files: { path: string; content: string | null; error?: string | null }[];
+  }[];
+  backup: {
+    container: string;
+    type: "bind" | "volume";
+    source: string;
+    target: string;
+    read_only: boolean;
+  }[];
+  routes: {
+    domain: string;
+    target: string;
+    proxy: string | null;
+    upstreams: string[];
+  }[];
+  tasks: RunbookTask[];
+};
+
+export type ScheduleInfo = { interval_hours: number; next_run: string | null };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -61,10 +129,33 @@ export const api = {
   entities: () => request<Entity[]>("/entities"),
   entity: (id: number) => request<EntityDetail>(`/entities/${id}`),
   topology: () => request<Topology>("/topology"),
-  changes: () => request<Change[]>("/changes"),
-  scans: () => request<Scan[]>("/scans"),
+  changes: (scanId?: number) =>
+    request<Change[]>(scanId ? `/changes?scan_id=${scanId}` : "/changes"),
+  schedule: () => request<ScheduleInfo>("/schedule"),
+  saveSchedule: (interval_hours: number) =>
+    request<ScheduleInfo>("/schedule", {
+      method: "PUT",
+      body: JSON.stringify({ interval_hours }),
+    }),
+  scans: (include?: number | null) =>
+    request<Scan[]>(include ? `/scans?include=${include}` : "/scans"),
+  security: () => request<Finding[]>("/security"),
   scan: () =>
     request<{ id: number; status: string }>("/scans", { method: "POST" }),
+  runbooks: () => request<RunbookSummary[]>("/runbooks"),
+  runbook: (id: number) => request<Runbook>(`/runbooks/${id}`),
+  saveTask: (
+    id: number,
+    task: { key?: string; text?: string; done: boolean },
+  ) =>
+    request<Runbook>(`/runbooks/${id}/tasks`, {
+      method: "PUT",
+      body: JSON.stringify(task),
+    }),
+  deleteTask: (id: number, key: string) =>
+    request<Runbook>(`/runbooks/${id}/tasks?key=${encodeURIComponent(key)}`, {
+      method: "DELETE",
+    }),
   saveNote: (id: number, markdown: string) =>
     request(`/entities/${id}/note`, {
       method: "PUT",
