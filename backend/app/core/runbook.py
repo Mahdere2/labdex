@@ -3,6 +3,10 @@
 A host is a Proxmox guest (VM or LXC), or a Docker or Linux host that does not run on one.
 Everything that runs on it (transitively, via `runs_on`) belongs to its runbook. The runbook is
 derived from the latest finished scan; only the state of its open tasks is stored.
+
+For the export, the last runbook of each host whose sources were all read is kept as a
+`RunbookSnapshot`. When a later scan misses one of those sources, the export uses the kept
+runbook instead of a gappy one (see `export_runbooks`).
 """
 
 from __future__ import annotations
@@ -11,13 +15,14 @@ import hashlib
 import re
 import shlex
 from collections import defaultdict
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import Any
 
 from sqlmodel import Session, select
 
 from app.core.masking import MASK, mask_text
-from app.models import Entity, EntitySnapshot, Relation, RunbookTask, Scan
+from app.models import Entity, EntitySnapshot, Relation, RunbookSnapshot, RunbookTask, Scan
 
 GUEST_KINDS = ("vm", "lxc")
 HOST_KINDS = (*GUEST_KINDS, "docker_host", "linux_host")
@@ -366,3 +371,122 @@ def stored_tasks(session: Session, host_id: int) -> list[RunbookTask]:
 def all_runbooks(session: Session) -> list[dict[str, Any]]:
     inv = Inventory(session)
     return [build_runbook(inv, h, stored_tasks(session, h.id)) for h in inv.hosts()]
+
+
+def failed_sources(scan: Scan | None) -> set[str]:
+    """Names of the sources a scan could not read. Errors are stored as "<source>: <message>"."""
+    if scan is None or scan.status == "ok":
+        return set()
+    return {e.split(": ", 1)[0] for e in scan.errors or []}
+
+
+def host_sources(inv: Inventory, host_id: int) -> list[str]:
+    """The sources that contribute to a host's runbook: everything that runs on it, and the
+    domains that route to it."""
+    members = {e.id for e in inv.subtree(host_id)}
+    sources = {inv.entities[i].source for i in members}
+    for d in inv.entities.values():
+        if d.kind == "domain" and members.intersection(inv.targets(d.id, "routes_to")):
+            sources.add(d.source)
+    return sorted(sources)
+
+
+def _refresh_tasks(book: dict[str, Any], stored: list[RunbookTask]) -> list[dict[str, Any]]:
+    """Generated tasks from the kept runbook with their current state, plus today's own tasks."""
+    done = {t.key: t.done for t in stored}
+    generated = [
+        {**t, "done": done.get(t["key"], t["done"])} for t in book["tasks"] if not t["custom"]
+    ]
+    custom = [
+        {
+            "key": t.key,
+            "kind": "custom",
+            "params": {},
+            "text": t.text or "",
+            "custom": True,
+            "done": t.done,
+        }
+        for t in sorted(stored, key=lambda t: t.id or 0)
+        if t.key.startswith("custom:")
+    ]
+    return generated + custom
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def export_runbooks(session: Session, max_age_days: int = 14) -> list[dict[str, Any]]:
+    """Runbooks for the export. A host whose sources were all read in the latest scan gets a
+    fresh runbook, which is also kept as its snapshot. A host that depends on a source the
+    scan missed gets its kept runbook instead, marked with `kept_from` (and `stale` once it is
+    older than `max_age_days`); without a kept one it gets the fresh one with its warning."""
+    inv = Inventory(session)
+    if inv.scan is None:
+        return []
+    failed = failed_sources(inv.scan)
+    kept = {s.host_id: s for s in session.exec(select(RunbookSnapshot))}
+    now = datetime.now(UTC)
+    books: list[dict[str, Any]] = []
+    present: set[int] = set()
+
+    def use_kept(snap: RunbookSnapshot) -> None:
+        book = dict(snap.book)
+        book["tasks"] = _refresh_tasks(book, stored_tasks(session, snap.host_id))
+        age = now - _aware(snap.scan_started_at)
+        book["incomplete"] = False
+        book["kept_from"] = {
+            "scan_id": snap.scan_id,
+            "started_at": _aware(snap.scan_started_at).isoformat(),
+            "failed": sorted(failed & set(snap.sources)),
+            "stale": age.days >= max_age_days,
+        }
+        books.append(book)
+
+    hosts = inv.hosts()
+    host_ids = {h.id for h in hosts}
+    # A guest whose source failed is gone from this scan, and a Docker or Linux host that ran
+    # on it now looks like a host of its own. Its kept runbook already covers that machine.
+    covered: set[int] = set()
+    for host_id, snap in kept.items():
+        if host_id not in host_ids and failed & set(snap.sources):
+            covered.update(m for m in snap.members if m != host_id)
+
+    for host in hosts:
+        if host.id in covered:
+            continue
+        present.add(host.id)
+        sources = host_sources(inv, host.id)
+        snap = kept.get(host.id)
+        missed = failed & (set(sources) | set(snap.sources if snap else []))
+        if missed and snap is not None:
+            use_kept(snap)
+            continue
+        book = build_runbook(inv, host, stored_tasks(session, host.id))
+        # A source that failed completely leaves nothing behind in this scan, so the host's
+        # sources are only known for sure from a complete scan or an earlier kept runbook.
+        if not missed and (inv.scan.status == "ok" or snap is not None):
+            # Every source of this host was read: the runbook is complete, whatever happened
+            # to other hosts' sources, and becomes the one to fall back to.
+            book["incomplete"] = False
+            row = snap or RunbookSnapshot(
+                host_id=host.id, scan_id=inv.scan.id, scan_started_at=inv.scan.started_at
+            )
+            row.scan_id = inv.scan.id
+            row.scan_started_at = inv.scan.started_at
+            row.sources = sources
+            row.members = sorted(e.id for e in inv.subtree(host.id))
+            row.book = book
+            session.add(row)
+        books.append(book)
+
+    for host_id, snap in kept.items():
+        if host_id in present:
+            continue
+        if failed & set(snap.sources):
+            # The host is missing because its source could not be read, not because it is gone.
+            use_kept(snap)
+        elif inv.scan.status == "ok":
+            session.delete(snap)  # gone in a complete scan: it was removed
+    session.commit()
+    return sorted(books, key=lambda b: (b["host"]["name"].lower(), b["host"]["kind"]))

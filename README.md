@@ -148,6 +148,8 @@ Labdex scans every 24 hours by default. Change the interval under **Changes** (0
 - Reverse proxy routes that point to the host.
 - Open tasks for what Labdex cannot know: secret values, files it could not read, programs outside packages, router and firewall settings. Tick them off and add your own; they survive every scan.
 
+If a scan cannot read one of a host's sources, the export keeps that host's last complete runbook instead of overwriting it with a partial one, and notes which scan it comes from. Hosts whose sources were all read are refreshed as usual. A kept runbook is marked as outdated after 14 days (`LABDEX_RUNBOOK_MAX_AGE_DAYS`). The UI always shows the latest scan, with a warning when it was incomplete.
+
 ### Markdown export
 
 Labdex can write its documentation as plain Markdown: an overview `README.md` with a Mermaid topology diagram, and one page per host, VM, container, Compose project, service and domain, linked to each other. Your notes are included; masked secrets stay masked. The files render on GitHub, GitLab and Gitea and open as a vault in Obsidian.
