@@ -183,3 +183,12 @@ def test_quoted_secrets_are_masked():
         out = mask_text(text)
         assert MASK in out and "a b c" not in out and "abc" not in out and '"x"' not in out
     assert mask_text('KeyFile="/etc/x.pem"') == 'KeyFile="/etc/x.pem"'
+
+
+def test_secret_edge_cases_are_masked():
+    from app.core.masking import mask_text
+
+    assert "CANARY" not in mask_text("--password=/CANARY")
+    assert "CANARY" not in mask_text(r'--password="ab\"CANARY" --port 80')
+    assert mask_text(r'--password="ab\"CANARY" --port 80').endswith(" --port 80")
+    assert mask_text("--tls-key ./key.pem") == "--tls-key ./key.pem"

@@ -24,9 +24,10 @@ def mask_url_credentials(text: str) -> str:
 _SECRET_ARG = re.compile(
     r"(?P<name>(?:--?)?[A-Za-z0-9_.-]*(?:PASS|SECRET|TOKEN|KEY|CREDENTIAL|PRIVATE|AUTH|SALT)"
     r"[A-Za-z0-9_.-]*)(?P<sep>=|:[ \t]*|(?<=[A-Za-z0-9_.-])[ \t]+(?=[^-\s]))"
-    r"""(?P<value>"[^"]*"|'[^']*'|[^\s"']+)""",
+    r"""(?P<value>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s"']+)""",
     re.IGNORECASE,
 )
+_PASSWORD_NAME = re.compile(r"PASS|SECRET|TOKEN|CREDENTIAL", re.IGNORECASE)
 
 
 def mask_text(text: str) -> str:
@@ -41,9 +42,12 @@ def mask_text(text: str) -> str:
         if sep.strip() == "" and not name.startswith("-"):
             return m.group(0)
         # File names are not secrets: KeyFile=/etc/x.pem, --tls-key ./key.pem, PASSWORD_FILE=...
+        # A password itself may start with "/", so only key-like names keep path values.
+        bare = value.strip("\"'")
+        is_password = _PASSWORD_NAME.search(name) is not None
         if (
-            value == MASK
-            or value.startswith(("/", "./"))
+            bare == MASK
+            or (not is_password and bare.startswith(("/", "./")))
             or name.upper().endswith(("FILE", "PATH", "DIR"))
         ):
             return m.group(0)
