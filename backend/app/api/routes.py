@@ -242,6 +242,7 @@ def delete_task(host_id: int, key: str, session: SessionDep) -> dict[str, Any]:
     ).first()
     if row is None or not key.startswith("custom:"):
         raise HTTPException(404, "Task not found")
+    _runbook(session, host_id)  # 404 before deleting if the host has no runbook any more
     session.delete(row)
     session.commit()
     return _runbook(session, host_id)

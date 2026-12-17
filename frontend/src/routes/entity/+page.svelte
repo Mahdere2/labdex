@@ -60,10 +60,13 @@
 	const label = fieldLabel;
 	let runbookHosts = $state<number[]>([]);
 	$effect(() => {
-		api.runbooks().then((books) => (runbookHosts = books.map((b) => b.id)));
+		api
+			.runbooks()
+			.then((books) => (runbookHosts = books.map((b) => b.id)))
+			.catch(() => (runbookHosts = [])); // the link is optional; the page shows its own errors
 	});
-	// Derived from the current id, so it follows client-side navigation between entities.
-	const hasRunbook = $derived(runbookHosts.includes(id));
+	// Derived from the entity on screen, so the link never points at the previous one.
+	const hasRunbook = $derived(detail !== null && runbookHosts.includes(detail.entity.id));
 </script>
 
 {#if detail}

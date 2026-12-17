@@ -184,7 +184,7 @@ def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> di
     for c in by_kind["container"]:
         storage = inv.attrs(c.id).get("storage") or {}
         for b in storage.get("binds") or []:
-            if _is_data_path(b.get("source") or ""):
+            if b.get("source") and _is_data_path(b["source"]):
                 backup.append(
                     {
                         "container": c.name,
