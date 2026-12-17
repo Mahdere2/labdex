@@ -67,6 +67,53 @@ export type Scan = {
   changes: number;
 };
 
+export type RunbookTask = {
+  key: string;
+  kind: string;
+  params: Record<string, string>;
+  text: string;
+  custom: boolean;
+  done: boolean;
+};
+
+export type RunbookSummary = Pick<Entity, "id" | "kind" | "name"> & {
+  open_tasks: number;
+  steps: number;
+};
+
+export type Runbook = {
+  host: Pick<Entity, "id" | "kind" | "name">;
+  scan_id: number | null;
+  incomplete: boolean;
+  scan_errors: string[];
+  machine: Record<string, unknown>;
+  packages: string[];
+  steps: {
+    type: "compose" | "service";
+    id: number;
+    name: string;
+    working_dir?: string | null;
+    unit?: string | null;
+    containers?: string[];
+    command: string;
+    files: { path: string; content: string | null; error?: string | null }[];
+  }[];
+  backup: {
+    container: string;
+    type: "bind" | "volume";
+    source: string;
+    target: string;
+    read_only: boolean;
+  }[];
+  routes: {
+    domain: string;
+    target: string;
+    proxy: string | null;
+    upstreams: string[];
+  }[];
+  tasks: RunbookTask[];
+};
+
 export type ScheduleInfo = { interval_hours: number; next_run: string | null };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -95,6 +142,20 @@ export const api = {
   security: () => request<Finding[]>("/security"),
   scan: () =>
     request<{ id: number; status: string }>("/scans", { method: "POST" }),
+  runbooks: () => request<RunbookSummary[]>("/runbooks"),
+  runbook: (id: number) => request<Runbook>(`/runbooks/${id}`),
+  saveTask: (
+    id: number,
+    task: { key?: string; text?: string; done: boolean },
+  ) =>
+    request<Runbook>(`/runbooks/${id}/tasks`, {
+      method: "PUT",
+      body: JSON.stringify(task),
+    }),
+  deleteTask: (id: number, key: string) =>
+    request<Runbook>(`/runbooks/${id}/tasks?key=${encodeURIComponent(key)}`, {
+      method: "DELETE",
+    }),
   saveNote: (id: number, markdown: string) =>
     request(`/entities/${id}/note`, {
       method: "PUT",

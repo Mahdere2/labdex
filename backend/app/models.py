@@ -67,6 +67,23 @@ class Note(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=now)
 
 
+class RunbookTask(SQLModel, table=True):
+    """State of one open task in a host's rebuild runbook. Survives every scan.
+
+    Generated tasks (key like `secret:immich-server:DB_PASSWORD`) only store whether they are
+    done; their text is derived from the scan. Tasks the user adds have a `custom:` key and
+    their own text."""
+
+    __table_args__ = (UniqueConstraint("host_id", "key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    host_id: int = Field(foreign_key="entity.id", index=True)
+    key: str
+    text: str | None = None
+    done: bool = False
+    updated_at: datetime = Field(default_factory=now)
+
+
 class Setting(SQLModel, table=True):
     """Settings changed in the UI. They win over environment variables."""
 

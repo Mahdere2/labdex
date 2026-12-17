@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -9,10 +10,11 @@ from sqlmodel import Session, func, select
 from app.config import settings
 from app.core.compose import service_blocks
 from app.core.export import build_export, export_after_scan, export_zip
+from app.core.runbook import Inventory, build_runbook, stored_tasks
 from app.core.scan import run_scan
 from app.core.security import security_findings
 from app.db import get_session
-from app.models import Change, Entity, EntitySnapshot, Note, Relation, Scan, now
+from app.models import Change, Entity, EntitySnapshot, Note, Relation, RunbookTask, Scan, now
 
 router = APIRouter(prefix="/api")
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -221,6 +223,83 @@ def save_note(entity_id: int, body: NoteIn, session: SessionDep) -> Note:
     session.commit()
     session.refresh(note)
     return note
+
+
+def _runbook(session: Session, host_id: int) -> dict[str, Any]:
+    inv = Inventory(session)
+    host = next((h for h in inv.hosts() if h.id == host_id), None)
+    if host is None:
+        raise HTTPException(404, "No runbook for this entity")
+    return build_runbook(inv, host, stored_tasks(session, host_id))
+
+
+@router.get("/runbooks")
+def list_runbooks(session: SessionDep) -> list[dict[str, Any]]:
+    inv = Inventory(session)
+    result = []
+    for host in inv.hosts():
+        book = build_runbook(inv, host, stored_tasks(session, host.id))
+        result.append(
+            {
+                **book["host"],
+                "open_tasks": sum(not t["done"] for t in book["tasks"]),
+                "steps": len(book["steps"]),
+            }
+        )
+    return result
+
+
+@router.get("/runbooks/{host_id}")
+def get_runbook(host_id: int, session: SessionDep) -> dict[str, Any]:
+    return _runbook(session, host_id)
+
+
+class TaskIn(BaseModel):
+    key: str | None = None
+    text: str | None = None
+    done: bool = False
+
+
+@router.put("/runbooks/{host_id}/tasks")
+def save_task(host_id: int, body: TaskIn, session: SessionDep) -> dict[str, Any]:
+    """Tick a task, or add one of your own (no key, with text)."""
+    book = _runbook(session, host_id)
+    if body.key is None:
+        text = (body.text or "").strip()
+        if not text:
+            raise HTTPException(422, "A new task needs a text")
+        # A random key, not the row id: SQLite reuses ids, and an old tab must not reach
+        # a newer task through the key of a deleted one.
+        row = RunbookTask(
+            host_id=host_id, key=f"custom:{uuid.uuid4().hex}", text=text, done=body.done
+        )
+    else:
+        if body.key not in {t["key"] for t in book["tasks"]}:
+            raise HTTPException(404, "Task not found")
+        row = session.exec(
+            select(RunbookTask).where(RunbookTask.host_id == host_id, RunbookTask.key == body.key)
+        ).first() or RunbookTask(host_id=host_id, key=body.key)
+        row.done = body.done
+        if body.key.startswith("custom:") and body.text is not None and body.text.strip():
+            row.text = body.text.strip()
+    row.updated_at = now()
+    session.add(row)
+    session.commit()
+    return _runbook(session, host_id)
+
+
+@router.delete("/runbooks/{host_id}/tasks")
+def delete_task(host_id: int, key: str, session: SessionDep) -> dict[str, Any]:
+    """Only tasks you added can be deleted; generated ones disappear with their cause."""
+    row = session.exec(
+        select(RunbookTask).where(RunbookTask.host_id == host_id, RunbookTask.key == key)
+    ).first()
+    if row is None or not key.startswith("custom:"):
+        raise HTTPException(404, "Task not found")
+    _runbook(session, host_id)  # 404 before deleting if the host has no runbook any more
+    session.delete(row)
+    session.commit()
+    return _runbook(session, host_id)
 
 
 @router.get("/security")
