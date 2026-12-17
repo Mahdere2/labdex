@@ -17,6 +17,14 @@
 		{ href: '/security/', key: 'nav.security' }
 	];
 
+	// Which nav entry a page belongs to. Tolerates a missing trailing slash, and detail pages
+	// count for their list: a runbook for Runbooks, an entity page for Inventory.
+	const parents: Record<string, string> = { '/runbook/': '/runbooks/', '/entity/': '/' };
+	function section(pathname: string): string {
+		const path = pathname.endsWith('/') ? pathname : `${pathname}/`;
+		return parents[path] ?? path;
+	}
+
 	onMount(initTheme);
 
 	const themeIcon = {
@@ -62,7 +70,7 @@
 			{#if !onLogin}
 				<nav class="flex flex-wrap gap-1 text-sm" aria-label={t('nav.main')}>
 					{#each links as link (link.href)}
-						{@const active = page.url.pathname === link.href}
+						{@const active = section(page.url.pathname) === link.href}
 						<a
 							href={link.href}
 							aria-current={active ? 'page' : undefined}
