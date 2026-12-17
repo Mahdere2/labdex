@@ -10,6 +10,7 @@ from sqlmodel import Session, func, select
 from app.config import settings
 from app.core.compose import service_blocks
 from app.core.export import build_export, export_after_scan, export_zip
+from app.core.rackula import build_layout, physical_hosts, rackula_zip
 from app.core.runbook import Inventory, build_runbook, stored_tasks
 from app.core.scan import run_scan
 from app.core.security import security_findings
@@ -183,6 +184,21 @@ def trigger_scan(session: SessionDep) -> Scan:
     scan = run_scan(session, settings.load_sources())
     export_after_scan(session, settings.load_export)
     return scan
+
+
+@router.get("/export/rackula.zip")
+def download_rackula(session: SessionDep, height: int = 42) -> Response:
+    """Physical hosts as a Rackula layout to open there (issue #15)."""
+    if not 1 <= height <= 100:
+        raise HTTPException(422, "height must be between 1 and 100")
+    hosts = physical_hosts(session)
+    if not hosts:
+        raise HTTPException(404, "No physical hosts in the latest scan")
+    return Response(
+        rackula_zip(build_layout(hosts, height)),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="homelab.Rackula.zip"'},
+    )
 
 
 @router.get("/export.zip")

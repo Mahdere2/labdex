@@ -12,7 +12,9 @@
   "inventory": {
     "title": "Inventar",
     "search": "Suchen…",
-    "empty": "Noch keine Daten. Starte unter „Änderungen“ einen Scan."
+    "empty": "Noch keine Daten. Starte unter „Änderungen“ einen Scan.",
+    "rackula": "Rack-Layout für Rackula",
+    "rackula_hint": "Die physischen Hosts als Start-Layout für Rackula herunterladen (.Rackula.zip)"
   },
   "changes": {
     "title": "Änderungen",
