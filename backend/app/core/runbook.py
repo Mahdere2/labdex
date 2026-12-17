@@ -381,8 +381,14 @@ def failed_sources(scan: Scan | None) -> set[str]:
 
 
 def host_sources(inv: Inventory, host_id: int) -> list[str]:
-    """The sources that contribute to a host's runbook: everything that runs on it."""
-    return sorted({e.source for e in inv.subtree(host_id)})
+    """The sources that contribute to a host's runbook: everything that runs on it, and the
+    domains that route to it."""
+    members = {e.id for e in inv.subtree(host_id)}
+    sources = {inv.entities[i].source for i in members}
+    for d in inv.entities.values():
+        if d.kind == "domain" and members.intersection(inv.targets(d.id, "routes_to")):
+            sources.add(d.source)
+    return sorted(sources)
 
 
 def _refresh_tasks(book: dict[str, Any], stored: list[RunbookTask]) -> list[dict[str, Any]]:
@@ -437,7 +443,18 @@ def export_runbooks(session: Session, max_age_days: int = 14) -> list[dict[str, 
         }
         books.append(book)
 
-    for host in inv.hosts():
+    hosts = inv.hosts()
+    host_ids = {h.id for h in hosts}
+    # A guest whose source failed is gone from this scan, and a Docker or Linux host that ran
+    # on it now looks like a host of its own. Its kept runbook already covers that machine.
+    covered: set[int] = set()
+    for host_id, snap in kept.items():
+        if host_id not in host_ids and failed & set(snap.sources):
+            covered.update(m for m in snap.members if m != host_id)
+
+    for host in hosts:
+        if host.id in covered:
+            continue
         present.add(host.id)
         sources = host_sources(inv, host.id)
         snap = kept.get(host.id)
@@ -458,6 +475,7 @@ def export_runbooks(session: Session, max_age_days: int = 14) -> list[dict[str, 
             row.scan_id = inv.scan.id
             row.scan_started_at = inv.scan.started_at
             row.sources = sources
+            row.members = sorted(e.id for e in inv.subtree(host.id))
             row.book = book
             session.add(row)
         books.append(book)

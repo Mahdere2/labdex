@@ -101,4 +101,6 @@ class RunbookSnapshot(SQLModel, table=True):
     scan_id: int
     scan_started_at: datetime
     sources: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    # Entity ids of everything that ran on the host, to recognise it when its guest is missing.
+    members: list[int] = Field(default_factory=list, sa_column=Column(JSON))
     book: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))

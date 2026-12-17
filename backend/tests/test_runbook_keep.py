@@ -86,3 +86,74 @@ def test_removed_host_drops_its_kept_runbook(tmp_path, session):
     files = build_export(session)
     assert "runbook/dockerb.md" not in files
     assert len(session.exec(select(RunbookSnapshot)).all()) == 1
+
+
+def _proxy(tmp_path, upstream):
+    data = {
+        "entities": [
+            {
+                "kind": "domain",
+                "id": "app.example",
+                "attributes": {
+                    "proxy": {
+                        "type": "traefik",
+                        "upstreams": [
+                            {"url": f"http://{upstream}:80", "host": upstream, "port": 80}
+                        ],
+                    }
+                },
+            }
+        ]
+    }
+    path = tmp_path / "proxy.yaml"
+    path.write_text(yaml.safe_dump(data))
+    return SourceConfig(name="proxy", type="demo", options={"file": str(path)})
+
+
+def test_failed_proxy_keeps_the_routes(tmp_path, session):
+    a = _source(tmp_path, "dockera", ["app-a"])
+    run_scan(session, [a, _proxy(tmp_path, "app-a")])
+    assert "app.example" in build_export(session)["runbook/dockera.md"]
+    run_scan(session, [a, _broken("proxy")])
+    kept = build_export(session)["runbook/dockera.md"]
+    assert "app.example" in kept
+    assert "`proxy`" in kept
+
+
+def _scan(session, status, errors, entities, relations):
+    from app.models import Entity, EntitySnapshot, Relation, Scan
+
+    scan = Scan(status=status, errors=errors)
+    session.add(scan)
+    session.flush()
+    ids = {}
+    for source, kind, name in entities:
+        e = session.exec(
+            select(Entity).where(Entity.source == source, Entity.external_id == name)
+        ).first() or Entity(
+            source=source,
+            kind=kind,
+            external_id=name,
+            name=name,
+            first_seen_scan=scan.id,
+            last_seen_scan=scan.id,
+        )
+        session.add(e)
+        session.flush()
+        session.add(EntitySnapshot(scan_id=scan.id, entity_id=e.id, attributes={}, hash="x"))
+        ids[name] = e.id
+    for a, b in relations:
+        session.add(Relation(scan_id=scan.id, from_id=ids[a], to_id=ids[b], type="runs_on"))
+    session.commit()
+
+
+def test_host_on_a_missing_guest_is_not_doubled(session):
+    """Proxmox fails: the VM is gone from the scan and its Docker host looks standalone."""
+    vm = ("pve", "vm", "vm1")
+    docker = [("dk", "docker_host", "vm1-docker"), ("dk", "container", "app")]
+    _scan(session, "ok", [], [vm, *docker], [("vm1-docker", "vm1"), ("app", "vm1-docker")])
+    build_export(session)
+    _scan(session, "partial", ["pve: down"], docker, [("app", "vm1-docker")])
+    files = build_export(session)
+    assert sorted(p for p in files if p.startswith("runbook/")) == ["runbook/vm1.md"]
+    assert "Kept from" in files["runbook/vm1.md"]
