@@ -1,0 +1,45 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag against pyproject.toml
+        run: |
+          pip install --quiet packaging
+          python3 - <<'PY'
+          import os, tomllib
+          from packaging.version import Version
+          tag = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          with open("backend/pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
+          if Version(tag) != Version(version):
+              raise SystemExit(f"Tag v{tag} does not match version {version} in backend/pyproject.toml")
+          PY
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # The lines between this version's heading and the next "## [" heading.
+          awk -v v="$version" '
+            /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section for $version" >&2
+            exit 1
+          fi
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          [[ "$GITHUB_REF_NAME" == *-* ]] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" --title "Labdex ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md --verify-tag "${flags[@]}"
