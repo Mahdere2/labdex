@@ -45,3 +45,32 @@ def test_database_from_before_migrations_is_adopted(tmp_path):
     assert _diff(engine) == []
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM scan")).scalar_one() == 1  # data kept
+
+
+def test_adoption_follows_the_baseline_not_the_current_models(monkeypatch, tmp_path):
+    # A column that a later migration would add must not be created during adoption,
+    # or that migration would fail on an adopted database.
+    from sqlalchemy import Column, String
+
+    scan = SQLModel.metadata.tables["scan"]
+    extra = Column("added_later", String)
+    scan.append_column(extra)
+    try:
+        engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE scan (id INTEGER PRIMARY KEY)"))
+            db._adopt_unversioned(conn)
+        assert "added_later" not in {c["name"] for c in inspect(engine).get_columns("scan")}
+    finally:
+        scan._columns.remove(extra)
+
+
+def test_cli_creates_the_data_dir(monkeypatch, tmp_path):
+    from alembic import command
+
+    from app.config import settings
+
+    data_dir = tmp_path / "new" / "dir"
+    monkeypatch.setattr(settings, "data_dir", data_dir)
+    command.upgrade(db.alembic_config(), "head")
+    assert (data_dir / "labdex.db").exists()

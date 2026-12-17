@@ -6,7 +6,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, inspect, text
+from sqlalchemy import Connection, MetaData, inspect, text
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -44,23 +44,41 @@ def alembic_config(connection: Connection | None = None) -> Config:
     return cfg
 
 
+def _baseline_metadata() -> MetaData:
+    """The schema exactly as migration 0001 creates it, read back from a scratch database.
+    Not the current models: those may already include later migrations."""
+    engine = create_engine("sqlite://")
+    with engine.begin() as scratch:
+        command.upgrade(alembic_config(scratch), BASELINE)
+        metadata = MetaData()
+        metadata.reflect(bind=scratch)
+    engine.dispose()
+    metadata.remove(metadata.tables["alembic_version"])
+    return metadata
+
+
 def _adopt_unversioned(connection: Connection) -> None:
     """A database from before migrations existed: add what it lacks compared with the
     baseline, so it can be stamped as the baseline and upgraded from there."""
-    SQLModel.metadata.create_all(connection)  # only creates missing tables
+    baseline = _baseline_metadata()
+    baseline.create_all(connection)  # only creates missing tables
     inspector = inspect(connection)
-    for table in SQLModel.metadata.sorted_tables:
+    for table in baseline.sorted_tables:
         present = {c["name"] for c in inspector.get_columns(table.name)}
         for column in table.columns:
             if column.name in present:
                 continue
-            # SQLite can only add nullable columns without a default in place; existing rows
-            # get NULL, which every column added during development accepts.
             kind = column.type.compile(dialect=connection.dialect)
+            ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}'
+            default = column.server_default
+            if default is not None:
+                ddl += f" DEFAULT {default.arg}"
+                if not column.nullable:
+                    ddl += " NOT NULL"
+            # SQLite cannot add a NOT NULL column without a default to a table that has
+            # rows, so such a column is added nullable and existing rows get NULL.
             log.warning("Adding missing column %s.%s", table.name, column.name)
-            connection.execute(
-                text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}')
-            )
+            connection.execute(text(ddl))
 
 
 def init_db() -> None:

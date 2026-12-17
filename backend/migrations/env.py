@@ -33,6 +33,7 @@ def run_migrations_online() -> None:
     if connection is not None:
         _run(connection)
         return
+    settings.data_dir.mkdir(parents=True, exist_ok=True)  # SQLite does not create folders
     section = config.get_section(config.config_ini_section, {})
     section["sqlalchemy.url"] = settings.database_url
     engine = engine_from_config(section, prefix="sqlalchemy.", poolclass=pool.NullPool)
