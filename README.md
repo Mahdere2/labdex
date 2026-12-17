@@ -12,7 +12,7 @@ Labdex reads your Proxmox cluster, Docker hosts, systemd services and reverse pr
 docker run --rm -p 8000:8000 -e LABDEX_DEMO=1 ghcr.io/darknesshyper/labdex:main   # then open http://localhost:8000
 ```
 
-![Labdex: inventory, topology and a container page](docs/demo.gif)
+![Labdex: inventory, topology, a container page, a rebuild runbook and security hints](docs/demo.gif)
 
 ## Why
 
