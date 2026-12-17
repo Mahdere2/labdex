@@ -11,7 +11,8 @@
 	const links = [
 		{ href: '/', key: 'nav.inventory' },
 		{ href: '/topology/', key: 'nav.topology' },
-		{ href: '/changes/', key: 'nav.changes' }
+		{ href: '/changes/', key: 'nav.changes' },
+		{ href: '/security/', key: 'nav.security' }
 	];
 
 	onMount(initTheme);

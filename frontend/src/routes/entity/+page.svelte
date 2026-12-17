@@ -3,6 +3,7 @@
 	import { api, type EntityDetail } from '#lib/api.js';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import KindIcon from '#lib/components/KindIcon.svelte';
+	import FindingList from '#lib/components/FindingList.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import DiffView from '#lib/components/DiffView.svelte';
 	import {
@@ -163,6 +164,12 @@
 		</div>
 
 		<div class="space-y-6">
+			{#if detail.findings.length}
+				<section class="card border-amber-300 dark:border-amber-900/60">
+					<h2 class="card-title">{t('security.title')}</h2>
+					<FindingList findings={detail.findings} showEntity={false} />
+				</section>
+			{/if}
 			{#if detail.related.length}
 				<section class="card">
 					<h2 class="card-title">{t('entity.related')}</h2>
