@@ -65,6 +65,8 @@ export type RunbookSummary = Pick<Entity, "id" | "kind" | "name"> & {
 export type Runbook = {
   host: Pick<Entity, "id" | "kind" | "name">;
   scan_id: number | null;
+  incomplete: boolean;
+  scan_errors: string[];
   machine: Record<string, unknown>;
   packages: string[];
   steps: {
@@ -74,6 +76,7 @@ export type Runbook = {
     working_dir?: string | null;
     unit?: string | null;
     containers?: string[];
+    command: string;
     files: { path: string; content: string | null; error?: string | null }[];
   }[];
   backup: {

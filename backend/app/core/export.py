@@ -196,11 +196,16 @@ def build_export(session: Session) -> dict[str, str]:
 
     books = all_runbooks(session)
     book_paths: dict[int, str] = {}
+    taken: set[str] = set()
     for book in books:
         host = book["host"]
         path = f"runbook/{_slug(host['name'])}.md"
-        if path in book_paths.values():
-            path = f"runbook/{_slug(host['name'])}-{host['kind']}-{host['id']}.md"
+        if path in taken:
+            base = f"runbook/{_slug(host['name'])}-{host['kind']}-{host['id']}"
+            path, n = f"{base}.md", 2
+            while path in taken:
+                path, n = f"{base}-{n}.md", n + 1
+        taken.add(path)
         book_paths[host["id"]] = path
     for book in books:
         path = book_paths[book["host"]["id"]]
@@ -232,6 +237,15 @@ def _runbook_md(book: dict[str, Any], host_page: str | None) -> str:
         "",
         f"If {title} dies, this is how to rebuild it from the last scan.",
         "",
+        *(
+            [
+                "> **Incomplete:** the last scan could not read every source, so parts of this "
+                "host may be missing. " + "; ".join(book.get("scan_errors") or []),
+                "",
+            ]
+            if book.get("incomplete")
+            else []
+        ),
         "## Machine",
         "",
         "| Key | Value |",
@@ -264,12 +278,7 @@ def _runbook_md(book: dict[str, Any], host_page: str | None) -> str:
                     lines += ["", f"**`{f['path']}`**", "", _fence(f["content"], _lang(f["path"]))]
                 else:
                     lines += ["", f"> `{f.get('path')}` was not readable: {f.get('error')}"]
-            command = (
-                f"cd {step['working_dir'] or '.'} && docker compose up -d"
-                if step["type"] == "compose"
-                else f"systemctl daemon-reload && systemctl enable --now {step['unit']}"
-            )
-            lines += ["", _fence(command, "sh")]
+            lines += ["", _fence(step["command"], "sh")]
     if book["routes"]:
         lines += ["", "## Reverse proxy routes", ""]
         lines += [_table(book["routes"])]

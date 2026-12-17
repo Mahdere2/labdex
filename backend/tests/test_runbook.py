@@ -19,14 +19,18 @@ def test_runbook_content(client):
     assert sources == {"immich_pgdata", "/srv/photos", "/srv/traefik", "/srv/vaultwarden"}
     assert "/var/run/docker.sock" not in sources
     assert {r["domain"] for r in book["routes"]} == {"photos.home.example", "vault.home.example"}
-    keys = {t["key"] for t in book["tasks"]}
-    assert "secret:immich-server:DB_PASSWORD" in keys
-    assert "compose_file:proxy:/srv/proxy/compose.yaml" in keys
+    params = [(t["kind"], t["params"]) for t in book["tasks"]]
+    assert ("secret", {"var": "DB_PASSWORD", "container": "immich-server"}) in params
+    assert ("compose_file", {"path": "/srv/proxy/compose.yaml", "project": "proxy"}) in params
+    immich = next(s for s in book["steps"] if s["name"] == "immich")
+    assert immich["command"] == (
+        "cd /srv/immich && docker compose -p immich -f /srv/immich/compose.yaml up -d"
+    )
 
     adguard = _book(client, "adguard")
     assert adguard["packages"] == ["curl", "sudo", "unattended-upgrades"]
     assert [s["unit"] for s in adguard["steps"]] == ["AdGuardHome.service"]  # not ssh (package)
-    assert any(t["key"] == "service_files:AdGuardHome" for t in adguard["tasks"])
+    assert any(t["kind"] == "service_files" for t in adguard["tasks"])
 
 
 def test_start_order_follows_cross_project_dependencies(session):
@@ -61,7 +65,11 @@ def test_start_order_follows_cross_project_dependencies(session):
 def test_tasks_survive_scans_and_custom_tasks(client):
     book = _book(client, "docker-01")
     host = book["host"]["id"]
-    key = "secret:vaultwarden:ADMIN_TOKEN"
+    key = next(
+        t["key"]
+        for t in book["tasks"]
+        if t["kind"] == "secret" and t["params"]["var"] == "ADMIN_TOKEN"
+    )
     r = client.put(f"/api/runbooks/{host}/tasks", json={"key": key, "done": True})
     assert next(t for t in r.json()["tasks"] if t["key"] == key)["done"] is True
 
@@ -91,6 +99,78 @@ def test_runbook_in_export(client):
 
     z = zipfile.ZipFile(io.BytesIO(files.content))
     book = z.read("labdex/runbook/docker-01.md").decode()
-    assert "cd /srv/immich && docker compose up -d" in book
+    assert "cd /srv/immich && docker compose -p immich -f /srv/immich/compose.yaml up -d" in book
     assert "- [ ] Store ADMIN_TOKEN of vaultwarden" in book
     assert "runbook/docker-01.md" in z.read("labdex/README.md").decode()
+
+
+def test_commands_are_quoted_and_secrets_masked():
+    from app.core.runbook import _masked_files, compose_command
+
+    step = {
+        "name": "my app",
+        "working_dir": "/srv/my app; rm -rf ~",
+        "files": [{"path": "/srv/my app/stack.yml"}, {"path": "/srv/my app/stack.override.yml"}],
+    }
+    assert compose_command(step) == (
+        "cd '/srv/my app; rm -rf ~' && docker compose -p 'my app' "
+        "-f '/srv/my app/stack.yml' -f '/srv/my app/stack.override.yml' up -d"
+    )
+    files = _masked_files([{"path": "x.service", "content": "ExecStart=/opt/x --password=CANARY"}])
+    assert "CANARY" not in files[0]["content"]
+
+
+def test_paths_match_on_folder_boundaries():
+    from app.core.runbook import _is_data_path, _is_package_dir
+
+    assert not _is_data_path("/sys") and not _is_data_path("/sys/fs/cgroup")
+    assert _is_data_path("/sysdata") and _is_data_path("/device-data")
+    assert not _is_data_path("/etc/localtime") and _is_data_path("/etc/localtime-backup")
+    assert _is_package_dir("/usr/bin") and not _is_package_dir("/usr/local/bin")
+
+
+def test_docker_on_linux_on_vm_is_not_its_own_host(session):
+    from app.core.runbook import Inventory
+    from app.models import Entity, EntitySnapshot, Relation, Scan
+
+    scan = Scan(status="ok")
+    session.add(scan)
+    session.flush()
+    ents = {}
+    for kind, name in [
+        ("vm", "vm1"),
+        ("linux_host", "vm1"),
+        ("docker_host", "vm1"),
+        ("docker_host", "standalone"),
+    ]:
+        e = Entity(
+            source="s",
+            kind=kind,
+            external_id=f"{kind}/{name}",
+            name=name,
+            first_seen_scan=scan.id,
+            last_seen_scan=scan.id,
+        )
+        session.add(e)
+        session.flush()
+        session.add(EntitySnapshot(scan_id=scan.id, entity_id=e.id, attributes={}, hash="x"))
+        ents[(kind, name)] = e
+    session.add(
+        Relation(
+            scan_id=scan.id,
+            from_id=ents["linux_host", "vm1"].id,
+            to_id=ents["vm", "vm1"].id,
+            type="runs_on",
+        )
+    )
+    session.add(
+        Relation(
+            scan_id=scan.id,
+            from_id=ents["docker_host", "vm1"].id,
+            to_id=ents["linux_host", "vm1"].id,
+            type="runs_on",
+        )
+    )
+    session.commit()
+    hosts = [(h.kind, h.name) for h in Inventory(session).hosts()]
+    assert hosts == [("docker_host", "standalone"), ("vm", "vm1")]

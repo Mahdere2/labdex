@@ -218,6 +218,7 @@
       "service_files": "Back up {path}: {service} runs from there and it is not part of a package.",
       "network": "Router and firewall: DHCP reservation or static IP, port forwards, DNS records and firewall rules for this host.",
       "backup": "Check that every path in the backup list is in a working backup."
-    }
+    },
+    "incomplete": "The last scan could not read every source, so parts of this host may be missing. Fix the source and scan again before you rely on this runbook."
   }
 }

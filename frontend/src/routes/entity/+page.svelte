@@ -58,10 +58,12 @@
 		(detail?.attributes.config as Row | undefined)?.env_filtered === false
 	);
 	const label = fieldLabel;
-	let hasRunbook = $state(false);
+	let runbookHosts = $state<number[]>([]);
 	$effect(() => {
-		api.runbooks().then((books) => (hasRunbook = books.some((b) => b.id === id)));
+		api.runbooks().then((books) => (runbookHosts = books.map((b) => b.id)));
 	});
+	// Derived from the current id, so it follows client-side navigation between entities.
+	const hasRunbook = $derived(runbookHosts.includes(id));
 </script>
 
 {#if detail}

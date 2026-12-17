@@ -26,20 +26,34 @@
 			? t(`runbook.task.${task.kind}`, task.params)
 			: task.text;
 
-	async function toggle(task: RunbookTask) {
-		book = await api.saveTask(id, { key: task.key, done: !task.done });
+	// One change at a time: each answer is the whole runbook, so an older answer arriving
+	// late must not overwrite a newer one.
+	let queue: Promise<unknown> = Promise.resolve();
+	function mutate(change: () => Promise<Runbook>) {
+		const next = queue.then(change).then(
+			(b) => {
+				book = b;
+			},
+			(e) => {
+				error = String(e);
+			}
+		);
+		queue = next;
+		return next;
 	}
+
+	const toggle = (task: RunbookTask) =>
+		mutate(() => api.saveTask(id, { key: task.key, done: !task.done }));
 
 	async function add(event: SubmitEvent) {
 		event.preventDefault();
-		if (!newTask.trim()) return;
-		book = await api.saveTask(id, { text: newTask, done: false });
+		const text = newTask.trim();
+		if (!text) return;
 		newTask = '';
+		await mutate(() => api.saveTask(id, { text, done: false }));
 	}
 
-	async function remove(task: RunbookTask) {
-		book = await api.deleteTask(id, task.key);
-	}
+	const remove = (task: RunbookTask) => mutate(() => api.deleteTask(id, task.key));
 
 	const card = 'rounded-lg border border-zinc-800 p-4';
 	const heading = 'mb-3 text-sm font-medium text-zinc-400';
@@ -56,6 +70,12 @@
 		>
 	</p>
 	<h1 class="mb-6 text-2xl font-semibold">{t('runbook.heading', { name: book.host.name })}</h1>
+	{#if book.incomplete}
+		<p class="mb-6 rounded-md border border-amber-700 bg-amber-950 p-3 text-sm text-amber-200" role="alert">
+			{t('runbook.incomplete')}
+			{#if book.scan_errors.length}<span class="block font-mono text-xs">{book.scan_errors.join('; ')}</span>{/if}
+		</p>
+	{/if}
 
 	<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
 		<div class="space-y-4">
@@ -133,9 +153,7 @@
 										<p class="text-xs text-amber-400">{composeError(f.error ?? '')}</p>
 									{/if}
 								{/each}
-								<pre class="{code} mt-2">{step.type === 'compose'
-										? `cd ${step.working_dir ?? '.'} && docker compose up -d`
-										: `systemctl daemon-reload && systemctl enable --now ${step.unit}`}</pre>
+								<pre class="{code} mt-2">{step.command}</pre>
 							</li>
 						{/each}
 					</ol>
@@ -146,7 +164,7 @@
 				<section class={card}>
 					<h2 class={heading}>{t('runbook.routes')}</h2>
 					<ul class="space-y-1 font-mono text-xs">
-						{#each book.routes as r (r.domain)}
+						{#each book.routes as r (`${r.domain}|${r.target}`)}
 							<li>{r.domain} → {r.target} <span class="text-zinc-400">{r.upstreams.join(', ')}</span></li>
 						{/each}
 					</ul>

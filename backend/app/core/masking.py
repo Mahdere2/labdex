@@ -18,3 +18,34 @@ _URL_USERINFO = re.compile(r"([a-z][a-z0-9+.-]*://)[^/@\s]+@", re.IGNORECASE)
 def mask_url_credentials(text: str) -> str:
     """Hide user:password in every URL inside free text, such as an exception message."""
     return _URL_USERINFO.sub(rf"\1{MASK}@", text)
+
+
+# `--password=x`, `--api-token x`, `DB_PASS: x`, `secret=x` in command lines and config text.
+_SECRET_ARG = re.compile(
+    r"(?P<name>(?:--?)?[A-Za-z0-9_.-]*(?:PASS|SECRET|TOKEN|KEY|CREDENTIAL|PRIVATE|AUTH|SALT)"
+    r"[A-Za-z0-9_.-]*)(?P<sep>=|:[ \t]*|(?<=[A-Za-z0-9_.-])[ \t]+(?=[^-\s]))(?P<value>[^\s\"']+)",
+    re.IGNORECASE,
+)
+
+
+def mask_text(text: str) -> str:
+    """Mask secret-looking assignments and options plus URL credentials in free text.
+
+    A space only separates a name from its value for options (``--password x``), so plain prose
+    like "Description=Auth service" keeps its words.
+    """
+
+    def repl(m: re.Match[str]) -> str:
+        name, sep, value = m.group("name"), m.group("sep"), m.group("value")
+        if sep.strip() == "" and not name.startswith("-"):
+            return m.group(0)
+        # File names are not secrets: KeyFile=/etc/x.pem, --tls-key ./key.pem, PASSWORD_FILE=...
+        if (
+            value == MASK
+            or value.startswith(("/", "./"))
+            or name.upper().endswith(("FILE", "PATH", "DIR"))
+        ):
+            return m.group(0)
+        return f"{name}{sep}{MASK}"
+
+    return mask_url_credentials(_SECRET_ARG.sub(repl, text))

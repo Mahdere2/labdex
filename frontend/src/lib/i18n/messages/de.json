@@ -218,6 +218,7 @@
       "service_files": "{path} sichern: {service} läuft von dort und stammt aus keinem Paket.",
       "network": "Router und Firewall: DHCP-Reservierung oder feste IP, Portweiterleitungen, DNS-Einträge und Firewall-Regeln für diesen Host.",
       "backup": "Prüfen, ob jeder Pfad der Backup-Liste in einem funktionierenden Backup liegt."
-    }
+    },
+    "incomplete": "Der letzte Scan konnte nicht alle Quellen lesen, daher können Teile dieses Hosts fehlen. Behebe die Quelle und scanne erneut, bevor du dich auf dieses Runbook verlässt."
   }
 }

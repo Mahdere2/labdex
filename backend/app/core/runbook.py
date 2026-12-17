@@ -7,19 +7,26 @@ derived from the latest finished scan; only the state of its open tasks is store
 
 from __future__ import annotations
 
+import hashlib
+import re
+import shlex
 from collections import defaultdict
 from pathlib import PurePosixPath
 from typing import Any
 
 from sqlmodel import Session, select
 
-from app.core.masking import MASK
+from app.core.masking import MASK, mask_text
 from app.models import Entity, EntitySnapshot, Relation, RunbookTask, Scan
 
 GUEST_KINDS = ("vm", "lxc")
 HOST_KINDS = (*GUEST_KINDS, "docker_host", "linux_host")
 # Bind sources that are part of the OS or Docker itself, not user data.
-SYSTEM_PATHS = ("/var/run/", "/run/", "/proc", "/sys", "/dev", "/etc/localtime", "/etc/timezone")
+SYSTEM_DIRS = ("/var/run", "/run", "/proc", "/sys", "/dev")
+SYSTEM_FILES = ("/etc/localtime", "/etc/timezone")
+# Program folders managed by the OS package manager; /usr/local and /opt are not.
+PACKAGE_DIRS = ("/usr", "/bin", "/sbin", "/lib", "/lib64")
+_MASKED_VAR = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=" + re.escape(MASK))
 
 
 class Inventory:
@@ -58,13 +65,22 @@ class Inventory:
     def hosts(self) -> list[Entity]:
         """Guests, plus Docker and Linux hosts that do not run on a known guest."""
 
+        def on_guest(entity_id: int) -> bool:
+            # Follow runs_on all the way up: Docker -> Linux host -> VM is still on the VM.
+            seen, stack = {entity_id}, [entity_id]
+            while stack:
+                for t in self.targets(stack.pop(), "runs_on"):
+                    if self.entities[t].kind in GUEST_KINDS:
+                        return True
+                    if t not in seen:
+                        seen.add(t)
+                        stack.append(t)
+            return False
+
         def is_host(e: Entity) -> bool:
             if e.kind in GUEST_KINDS:
                 return True
-            on_guest = any(
-                self.entities[t].kind in GUEST_KINDS for t in self.targets(e.id, "runs_on")
-            )
-            return e.kind in HOST_KINDS and not on_guest
+            return e.kind in HOST_KINDS and not on_guest(e.id)
 
         hosts = [e for e in self.entities.values() if is_host(e)]
         return sorted(hosts, key=lambda e: (e.name.lower(), e.kind))
@@ -99,8 +115,35 @@ def _start_order(inv: Inventory, projects: list[Entity]) -> list[Entity]:
     return ordered
 
 
+def _under(path: str, folders: tuple[str, ...]) -> bool:
+    return any(path == f or path.startswith(f + "/") for f in folders)
+
+
 def _is_data_path(source: str) -> bool:
-    return not any(source == p.rstrip("/") or source.startswith(p) for p in SYSTEM_PATHS)
+    return not (source in SYSTEM_FILES or _under(source, SYSTEM_DIRS))
+
+
+def _is_package_dir(folder: str) -> bool:
+    return _under(folder, PACKAGE_DIRS) and not _under(folder, ("/usr/local",))
+
+
+def _masked_files(files: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Mask secrets in file contents again: older scans and command lines were not masked."""
+    return [{**f, "content": mask_text(f["content"])} if f.get("content") else f for f in files]
+
+
+def compose_command(step: dict[str, Any]) -> str:
+    """Start the project exactly as recorded: same folder, project name and file order."""
+    parts = ["docker", "compose", "-p", shlex.quote(step["name"])]
+    for f in step["files"]:
+        if f.get("path"):
+            parts += ["-f", shlex.quote(f["path"])]
+    up = " ".join([*parts, "up", "-d"])
+    return f"cd {shlex.quote(step['working_dir'])} && {up}" if step.get("working_dir") else up
+
+
+def service_command(step: dict[str, Any]) -> str:
+    return f"systemctl daemon-reload && systemctl enable --now {shlex.quote(step['unit'] or '')}"
 
 
 def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> dict[str, Any]:
@@ -116,8 +159,14 @@ def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> di
     if node is not None and inv.entities[node].kind == "node":
         machine["node"] = inv.entities[node].name
     for e in [host, *by_kind["docker_host"], *by_kind["linux_host"]]:
+        attrs = dict(inv.attrs(e.id))
+        # The Docker collector reports cpus/memory_bytes; guests report cores/memory_mb.
+        if attrs.get("cpus") and not attrs.get("cores"):
+            attrs["cores"] = attrs["cpus"]
+        if attrs.get("memory_bytes") and not attrs.get("memory_mb"):
+            attrs["memory_mb"] = round(attrs["memory_bytes"] / 2**20)
         for key in ("cores", "memory_mb", "ips", "address", "os", "kernel", "docker_version"):
-            value = inv.attrs(e.id).get(key)
+            value = attrs.get(key)
             if value not in (None, "", []) and key not in machine:
                 machine[key] = value
     packages = sorted(
@@ -162,23 +211,32 @@ def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> di
         a = inv.attrs(s.id)
         if (a.get("unit") or {}).get("origin") == "package":
             continue
-        steps.append(
-            {
-                "type": "service",
-                "id": s.id,
-                "name": s.name,
-                "unit": (a.get("unit") or {}).get("name"),
-                "files": a.get("files") or [],
-            }
-        )
+        step = {
+            "type": "service",
+            "id": s.id,
+            "name": s.name,
+            "unit": (a.get("unit") or {}).get("name"),
+            "files": _masked_files(a.get("files") or []),
+        }
+        step["command"] = service_command(step)
+        steps.append(step)
+        for f in step["files"]:
+            for var in sorted(set(_MASKED_VAR.findall(f.get("content") or ""))):
+                task(
+                    f"secret:{s.id}:{var}",
+                    "secret",
+                    f"Store {var} of {s.name} in your password manager; Labdex does not keep it.",
+                    var=var,
+                    container=s.name,
+                )
         # The unit file alone is not enough: the program it starts lives somewhere else.
         runtime = a.get("runtime") or {}
         folder = runtime.get("working_dir") or str(
             PurePosixPath((runtime.get("exec_start") or "").split(" ")[0]).parent
         )
-        if folder and not folder.startswith(("/usr", "/bin", "/sbin", "/lib")) and folder != ".":
+        if folder and folder != "." and not _is_package_dir(folder):
             task(
-                f"service_files:{s.name}",
+                f"service_files:{s.id}",
                 "service_files",
                 f"Back up {folder}: {s.name} runs from there and it is not part of a package.",
                 path=folder,
@@ -191,22 +249,22 @@ def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> di
     ]
     for p in _start_order(inv, projects):
         a = inv.attrs(p.id)
-        files = a.get("files") or []
+        files = _masked_files(a.get("files") or [])
         containers = sorted(inv.entities[c].name for c in inv.sources(p.id, "member_of"))
-        steps.append(
-            {
-                "type": "compose",
-                "id": p.id,
-                "name": p.name,
-                "working_dir": a.get("working_dir"),
-                "files": files,
-                "containers": containers,
-            }
-        )
+        step = {
+            "type": "compose",
+            "id": p.id,
+            "name": p.name,
+            "working_dir": a.get("working_dir"),
+            "files": files,
+            "containers": containers,
+        }
+        step["command"] = compose_command(step)
+        steps.append(step)
         for f in files:
             if not f.get("content"):
                 task(
-                    f"compose_file:{p.name}:{f.get('path')}",
+                    f"compose_file:{p.id}:{f.get('path')}",
                     "compose_file",
                     f"Keep a copy of {f.get('path')} (Compose project {p.name}); Labdex could "
                     f"not read it ({f.get('error') or 'no file'}).",
@@ -217,7 +275,7 @@ def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> di
     for c in by_kind["container"]:
         if not (inv.attrs(c.id).get("compose") or {}).get("project"):
             task(
-                f"container:{c.name}",
+                f"container:{c.id}",
                 "container",
                 f"Write down how container {c.name} is started; it is not part of a Compose "
                 "project.",
@@ -230,7 +288,7 @@ def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> di
         for var, value in sorted(env.items()):
             if value == MASK:
                 task(
-                    f"secret:{c.name}:{var}",
+                    f"secret:{c.id}:{var}",
                     "secret",
                     f"Store {var} of {c.name} in your password manager; Labdex does not keep it.",
                     var=var,
@@ -261,7 +319,13 @@ def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> di
         "DNS records and firewall rules for this host.",
     )
     if backup:
-        task("backup", "backup", "Check that every path in the backup list is in a working backup.")
+        # The key changes with the list, so a new bind mount or volume reopens the task.
+        listed = "\n".join(sorted(f"{b['type']}:{b['source']}" for b in backup))
+        task(
+            f"backup:{hashlib.sha256(listed.encode()).hexdigest()[:12]}",
+            "backup",
+            "Check that every path in the backup list is in a working backup.",
+        )
 
     state = {t.key: t for t in stored}
     for t in tasks:
@@ -283,6 +347,9 @@ def build_runbook(inv: Inventory, host: Entity, stored: list[RunbookTask]) -> di
     return {
         "host": {"id": host.id, "name": host.name, "kind": host.kind},
         "scan_id": inv.scan.id if inv.scan else None,
+        # A partial scan can leave out services: say so instead of looking complete.
+        "incomplete": bool(inv.scan and inv.scan.status != "ok"),
+        "scan_errors": list(inv.scan.errors or []) if inv.scan else [],
         "machine": machine,
         "packages": packages,
         "steps": steps,

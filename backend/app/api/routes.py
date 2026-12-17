@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -213,10 +214,11 @@ def save_task(host_id: int, body: TaskIn, session: SessionDep) -> dict[str, Any]
         text = (body.text or "").strip()
         if not text:
             raise HTTPException(422, "A new task needs a text")
-        row = RunbookTask(host_id=host_id, key="pending", text=text, done=body.done)
-        session.add(row)
-        session.flush()
-        row.key = f"custom:{row.id}"
+        # A random key, not the row id: SQLite reuses ids, and an old tab must not reach
+        # a newer task through the key of a deleted one.
+        row = RunbookTask(
+            host_id=host_id, key=f"custom:{uuid.uuid4().hex}", text=text, done=body.done
+        )
     else:
         if body.key not in {t["key"] for t in book["tasks"]}:
             raise HTTPException(404, "Task not found")
