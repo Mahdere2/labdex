@@ -6,9 +6,17 @@ export type Entity = {
   name: string;
 };
 
+export type FieldDiff = {
+  old: unknown;
+  new: unknown;
+  added?: unknown[];
+  removed?: unknown[];
+  lines?: string[];
+};
+
 export type Change = {
   kind: "added" | "removed" | "modified";
-  diff: Record<string, { old: unknown; new: unknown }>;
+  diff: Record<string, FieldDiff>;
   entity: Pick<Entity, "id" | "kind" | "name">;
 };
 
@@ -29,8 +37,9 @@ export type EntityDetail = {
   }[];
   changes: {
     scan_id: number;
-    kind: string;
-    diff: Record<string, { old: unknown; new: unknown }>;
+    scan_started_at: string;
+    kind: "added" | "removed" | "modified";
+    diff: Record<string, FieldDiff>;
   }[];
 };
 
@@ -46,7 +55,10 @@ export type Scan = {
   finished_at: string | null;
   status: "running" | "ok" | "partial" | "failed";
   errors: string[];
+  changes: number;
 };
+
+export type ScheduleInfo = { interval_hours: number; next_run: string | null };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -61,8 +73,16 @@ export const api = {
   entities: () => request<Entity[]>("/entities"),
   entity: (id: number) => request<EntityDetail>(`/entities/${id}`),
   topology: () => request<Topology>("/topology"),
-  changes: () => request<Change[]>("/changes"),
-  scans: () => request<Scan[]>("/scans"),
+  changes: (scanId?: number) =>
+    request<Change[]>(scanId ? `/changes?scan_id=${scanId}` : "/changes"),
+  schedule: () => request<ScheduleInfo>("/schedule"),
+  saveSchedule: (interval_hours: number) =>
+    request<ScheduleInfo>("/schedule", {
+      method: "PUT",
+      body: JSON.stringify({ interval_hours }),
+    }),
+  scans: (include?: number | null) =>
+    request<Scan[]>(include ? `/scans?include=${include}` : "/scans"),
   scan: () =>
     request<{ id: number; status: string }>("/scans", { method: "POST" }),
   saveNote: (id: number, markdown: string) =>
