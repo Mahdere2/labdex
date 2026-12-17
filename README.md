@@ -4,7 +4,7 @@
 
 <p align="center"><b>Homelab documentation that writes itself.</b></p>
 
-Labdex reads your Proxmox cluster, Docker hosts, systemd services, reverse proxies and DNS, read-only, and turns them into always-current documentation: an inventory, a topology and rebuild runbooks. What runs, how it runs, and how to rebuild it when a server dies.
+Labdex reads your Proxmox cluster, Docker hosts, systemd services and reverse proxies, read-only, and turns them into always-current documentation: an inventory, a topology and a Markdown export for your docs repo. What runs and how it runs today; rebuild runbooks and DNS names are next.
 
 > Status: early development (v0.1 in progress). Not ready for production use yet.
 
