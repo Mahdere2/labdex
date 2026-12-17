@@ -55,23 +55,23 @@
 
 	const remove = (task: RunbookTask) => mutate(() => api.deleteTask(id, task.key));
 
-	const card = 'rounded-lg border border-zinc-800 p-4';
-	const heading = 'mb-3 text-sm font-medium text-zinc-400';
+	const card = 'card';
+	const heading = 'card-title';
 	const code =
-		'overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900 p-3 font-mono text-xs leading-relaxed';
+		'overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-xs leading-relaxed';
 </script>
 
-{#if error}<p class="text-red-400">{error}</p>{/if}
+{#if error}<p class="text-red-700 dark:text-red-400">{error}</p>{/if}
 {#if book}
-	<p class="text-sm text-zinc-400">
+	<p class="text-sm text-muted">
 		<a href="/runbooks/" class="hover:underline">{t('runbook.title')}</a> ·
 		<a href="/entity/?id={book.host.id}" class="hover:underline"
 			>{book.host.name}</a
 		>
 	</p>
-	<h1 class="mb-6 text-2xl font-semibold">{t('runbook.heading', { name: book.host.name })}</h1>
+	<h1 class="mb-6 text-2xl font-semibold tracking-tight">{t('runbook.heading', { name: book.host.name })}</h1>
 	{#if book.incomplete}
-		<p class="mb-6 rounded-md border border-amber-700 bg-amber-950 p-3 text-sm text-amber-200" role="alert">
+		<p class="mb-6 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200" role="alert">
 			{t('runbook.incomplete')}
 			{#if book.scan_errors.length}<span class="block font-mono text-xs">{book.scan_errors.join('; ')}</span>{/if}
 		</p>
@@ -83,7 +83,7 @@
 				<h2 class={heading}>{t('runbook.machine')}</h2>
 				<dl class="grid grid-cols-[11rem_1fr] gap-x-4 gap-y-2 text-sm">
 					{#each machine as [k, v] (k)}
-						<dt class="text-zinc-400">{fieldLabel(k)}</dt>
+						<dt class="text-muted">{fieldLabel(k)}</dt>
 						<dd class="font-mono break-all">{formatValue(k, v)}</dd>
 					{/each}
 				</dl>
@@ -93,7 +93,7 @@
 					</p>
 				{/if}
 				{#if book.packages.length}
-					<h3 class="mt-4 mb-2 text-xs text-zinc-400">{t('runbook.packages')}</h3>
+					<h3 class="mt-4 mb-2 text-xs text-muted">{t('runbook.packages')}</h3>
 					<pre class={code}>apt install {book.packages.join(' ')}</pre>
 				{/if}
 			</section>
@@ -103,7 +103,7 @@
 					<h2 class={heading}>{t('runbook.backup')}</h2>
 					<p class="mb-3 text-sm">{t('runbook.backup_intro')}</p>
 					<table class="w-full text-left font-mono text-xs">
-						<thead class="text-zinc-500">
+						<thead class="text-subtle">
 							<tr>
 								<th class="pr-4 pb-1 font-normal">{t('runbook.col_source')}</th>
 								<th class="pr-4 pb-1 font-normal">{t('runbook.col_container')}</th>
@@ -115,7 +115,7 @@
 								<tr>
 									<td class="pr-4 break-all"
 										>{b.source}
-										<span class="text-zinc-500"
+										<span class="text-subtle"
 											>{b.type === 'volume' ? fieldLabel('volumes') : fieldLabel('binds')}</span
 										></td
 									>
@@ -141,16 +141,16 @@
 									<a href="/entity/?id={step.id}" class="hover:underline">{step.name}</a>
 								</h3>
 								{#if step.containers}
-									<p class="mb-2 text-sm text-zinc-400">
+									<p class="mb-2 text-sm text-muted">
 										{t('runbook.compose_with', { containers: step.containers.join(', ') })}
 									</p>
 								{/if}
 								{#each step.files as f (f.path)}
-									<p class="mt-2 mb-1 font-mono text-xs text-zinc-400">{f.path}</p>
+									<p class="mt-2 mb-1 font-mono text-xs text-muted">{f.path}</p>
 									{#if f.content}
 										<pre class={code}>{f.content}</pre>
 									{:else}
-										<p class="text-xs text-amber-400">{composeError(f.error ?? '')}</p>
+										<p class="text-xs text-amber-700 dark:text-amber-400">{composeError(f.error ?? '')}</p>
 									{/if}
 								{/each}
 								<pre class="{code} mt-2">{step.command}</pre>
@@ -165,7 +165,7 @@
 					<h2 class={heading}>{t('runbook.routes')}</h2>
 					<ul class="space-y-1 font-mono text-xs">
 						{#each book.routes as r (`${r.domain}|${r.target}`)}
-							<li>{r.domain} → {r.target} <span class="text-zinc-400">{r.upstreams.join(', ')}</span></li>
+							<li>{r.domain} → {r.target} <span class="text-muted">{r.upstreams.join(', ')}</span></li>
 						{/each}
 					</ul>
 				</section>
@@ -185,14 +185,14 @@
 									onchange={() => toggle(task)}
 									class="mt-1"
 								/>
-								<span class:text-zinc-500={task.done} class:line-through={task.done}
+								<span class:text-subtle={task.done} class:line-through={task.done}
 									>{taskText(task)}</span
 								>
 							</label>
 							{#if task.custom}
 								<button
 									onclick={() => remove(task)}
-									class="text-xs text-zinc-500 hover:text-red-400">{t('runbook.delete')}</button
+									class="text-xs text-subtle hover:text-red-700 dark:hover:text-red-400">{t('runbook.delete')}</button
 								>
 							{/if}
 						</li>
@@ -203,9 +203,9 @@
 						bind:value={newTask}
 						aria-label={t('runbook.add_task')}
 						placeholder={t('runbook.task_placeholder')}
-						class="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm"
+						class="input min-w-0 flex-1 py-1"
 					/>
-					<button class="rounded-md bg-indigo-600 px-3 py-1 text-sm">{t('runbook.add_task')}</button>
+					<button class="btn btn-primary py-1">{t('runbook.add_task')}</button>
 				</form>
 			</section>
 		</div>

@@ -5,9 +5,9 @@
 	let { findings, showEntity = true }: { findings: Finding[]; showEntity?: boolean } = $props();
 
 	const badge = {
-		high: 'border-red-800 bg-red-950/60 text-red-300',
-		medium: 'border-amber-800 bg-amber-950/60 text-amber-300',
-		low: 'border-zinc-700 bg-zinc-900 text-zinc-300'
+		high: 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300',
+		medium: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
+		low: 'border-line-strong bg-surface-2 text-muted'
 	};
 </script>
 

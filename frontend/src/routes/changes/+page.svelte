@@ -66,7 +66,7 @@
 		}
 	}
 
-	const color = { added: 'text-emerald-400', removed: 'text-red-400', modified: 'text-amber-400' };
+	const color = { added: 'text-emerald-700 dark:text-emerald-400', removed: 'text-red-700 dark:text-red-400', modified: 'text-amber-700 dark:text-amber-400' };
 </script>
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -74,7 +74,7 @@
 	<button
 		onclick={scan}
 		disabled={scanning}
-		class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm disabled:opacity-50"
+		class="btn btn-primary disabled:opacity-50"
 		>{scanning ? t('changes.scanning') : t('changes.scan_now')}</button
 	>
 </div>
@@ -83,11 +83,11 @@
 	<div>
 		{#if scans.length}
 			<label class="mb-4 flex items-center gap-3 text-sm">
-				<span class="text-zinc-400">{t('changes.scan_label')}</span>
+				<span class="text-muted">{t('changes.scan_label')}</span>
 				<select
 					value={selected?.id}
 					onchange={pick}
-					class="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1"
+					class="input py-1"
 				>
 					{#each scans as s, i (s.id)}
 						<option value={s.id}
@@ -103,19 +103,19 @@
 		{/if}
 
 		{#if selected && selected.errors.length}
-			<div class="mb-4 rounded-lg border border-red-900 bg-red-950/40 p-3 text-sm">
-				<p class="font-medium text-red-300">
+			<div class="mb-4 rounded-card border border-red-300 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/40">
+				<p class="font-medium text-red-800 dark:text-red-300">
 					{t(selected.status === 'failed' ? 'changes.scan_failed' : 'changes.scan_partial', {
 						id: selected.id
 					})}
 				</p>
-				<ul class="mt-1 font-mono text-xs text-red-200">
+				<ul class="mt-1 font-mono text-xs text-red-800 dark:text-red-200">
 					{#each selected.errors as err, i (i)}<li>{err}</li>{/each}
 				</ul>
 			</div>
 		{/if}
 
-		<ul class="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+		<ul class="divide-y divide-line rounded-card border border-line bg-surface">
 			{#each changes as c, i (i)}
 				<li class="p-3 text-sm">
 					<span class="mr-2 font-medium {color[c.kind]}">{t(`change.${c.kind}`)}</span>
@@ -125,16 +125,16 @@
 					{/if}
 				</li>
 			{:else}
-				<li class="p-3 text-sm text-zinc-400">{t('changes.none')}</li>
+				<li class="p-3 text-sm text-muted">{t('changes.none')}</li>
 			{/each}
 		</ul>
 	</div>
 
-	<section class="h-fit rounded-lg border border-zinc-800 p-4">
-		<h2 class="mb-3 text-sm font-medium text-zinc-400">{t('schedule.title')}</h2>
+	<section class="card h-fit">
+		<h2 class="card-title">{t('schedule.title')}</h2>
 		<form onsubmit={saveSchedule} class="flex items-end gap-2">
 			<label class="flex-1 text-sm">
-				<span class="mb-1 block text-zinc-400">{t('schedule.interval')}</span>
+				<span class="mb-1 block text-muted">{t('schedule.interval')}</span>
 				<input
 					type="number"
 					min="0"
@@ -142,18 +142,18 @@
 					step="0.5"
 					bind:value={interval}
 					disabled={!schedule}
-					class="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1"
+					class="input w-full py-1"
 				/>
 			</label>
 			<button
 				disabled={!schedule}
-				class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm disabled:opacity-50"
+				class="btn btn-primary"
 				>{saved ? t('schedule.saved') : t('schedule.save')}</button
 			>
 		</form>
-		{#if error}<p class="mt-2 text-sm text-red-400">{error}</p>{/if}
+		{#if error}<p class="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>{/if}
 		{#if schedule}
-			<p class="mt-3 text-sm text-zinc-400">
+			<p class="mt-3 text-sm text-muted">
 				{schedule.next_run
 					? t('schedule.next_run', { date: date(schedule.next_run) })
 					: t('schedule.off')}

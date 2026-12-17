@@ -6,6 +6,7 @@
     "language": "Language",
     "export": "Export",
     "export_hint": "Download the documentation as Markdown (ZIP)",
+    "main": "Main navigation",
     "runbooks": "Runbooks",
     "security": "Security"
   },
@@ -13,6 +14,9 @@
     "title": "Inventory",
     "search": "Search…",
     "empty": "No data yet. Start a scan under \"Changes\".",
+    "loading": "Loading…",
+    "no_match": "Nothing matches \"{query}\".",
+    "count": "{count} items",
     "rackula": "Rack layout for Rackula",
     "rackula_hint": "Download the physical hosts as a starting layout for Rackula (.Rackula.zip)"
   },
@@ -42,12 +46,16 @@
     "save": "Save",
     "saved": "Saved",
     "history": "History",
+    "history_scan": "Scan {id} · {date}",
+    "show_more": "Show all {count} lines",
+    "show_less": "Show less",
     "runbook": "Rebuild runbook",
     "history_scan": "Scan {id} · {date}"
   },
   "topology": {
     "title": "Topology",
-    "route": "Route"
+    "route": "Route",
+    "legend": "Legend"
   },
   "value": {
     "yes": "yes",
@@ -207,6 +215,12 @@
     "traefik": "Traefik",
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
+  },
+  "theme": {
+    "toggle": "Theme: {mode}. Click to change.",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
   },
   "login": {
     "title": "Sign in to Labdex",

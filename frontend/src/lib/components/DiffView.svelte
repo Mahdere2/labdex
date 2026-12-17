@@ -12,37 +12,37 @@
 				: JSON.stringify(v);
 	const lineClass = (line: string) =>
 		line.startsWith('+')
-			? 'text-emerald-400'
+			? 'text-emerald-700 dark:text-emerald-400'
 			: line.startsWith('-')
-				? 'text-red-400'
+				? 'text-red-700 dark:text-red-400'
 				: line.startsWith('@@')
-					? 'text-zinc-500'
-					: 'text-zinc-400';
+					? 'text-subtle'
+					: 'text-muted';
 </script>
 
 <dl class="space-y-1 font-mono text-xs">
 	{#each Object.entries(diff) as [field, d] (field)}
 		<div>
-			<dt class="text-zinc-400">{field}</dt>
+			<dt class="text-muted">{field}</dt>
 			<dd class="ml-4 break-all">
 				{#if d.lines}
-					<pre class="overflow-x-auto rounded border border-zinc-800 bg-zinc-900 p-2">{#each d.lines as line, i (i)}<span
+					<pre class="overflow-x-auto rounded border border-line bg-surface-2 p-2">{#each d.lines as line, i (i)}<span
 								class={lineClass(line)}>{line}</span
 							>{'\n'}{/each}</pre>
 				{:else if d.added || d.removed}
 					{#each d.removed ?? [] as v, i (i)}
-						<div class="text-red-400">− {show(v)}</div>
+						<div class="text-red-700 dark:text-red-400">− {show(v)}</div>
 					{/each}
 					{#each d.added ?? [] as v, i (i)}
-						<div class="text-emerald-400">+ {show(v)}</div>
+						<div class="text-emerald-700 dark:text-emerald-400">+ {show(v)}</div>
 					{/each}
 					{#if !d.added?.length && !d.removed?.length}
-						<div class="text-zinc-400">{t('diff.reordered')}</div>
+						<div class="text-muted">{t('diff.reordered')}</div>
 					{/if}
 				{:else}
-					<span class="text-red-400 line-through decoration-red-400/50">{show(d.old)}</span>
-					<span class="text-zinc-500">→</span>
-					<span class="text-emerald-400">{show(d.new)}</span>
+					<span class="text-red-700 line-through decoration-red-400/50 dark:text-red-400">{show(d.old)}</span>
+					<span class="text-subtle">→</span>
+					<span class="text-emerald-700 dark:text-emerald-400">{show(d.new)}</span>
 				{/if}
 			</dd>
 		</div>

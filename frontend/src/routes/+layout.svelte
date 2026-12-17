@@ -1,9 +1,11 @@
 <script lang="ts">
 	import './layout.css';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 	import { api, type AuthInfo } from '#lib/api.js';
 	import { i18n, languages, setLocale, t } from '#lib/i18n/index.svelte.js';
+	import { cycleTheme, initTheme, theme } from '#lib/theme.svelte.js';
 
 	let { children }: LayoutProps = $props();
 
@@ -14,6 +16,15 @@
 		{ href: '/runbooks/', key: 'nav.runbooks' },
 		{ href: '/security/', key: 'nav.security' }
 	];
+
+	onMount(initTheme);
+
+	const themeIcon = {
+		system: 'M3 4h18v12H3zM8 20h8M12 16v4',
+		light:
+			'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+		dark: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'
+	};
 
 	let auth = $state<AuthInfo | null>(null);
 	const onLogin = $derived(page.url.pathname.startsWith('/login'));
@@ -41,53 +52,83 @@
 	<title>Labdex</title>
 </svelte:head>
 
-<div class="min-h-screen bg-zinc-950 text-zinc-100">
-	<header
-		class="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-zinc-800 px-4 py-3 sm:px-6"
-	>
-		<a href="/" class="flex items-center gap-2 text-lg font-semibold tracking-tight">
-			<img src="/favicon.svg" alt="" width="24" height="24" class="size-6" />
-			Labdex
-		</a>
-		{#if !onLogin}
-		<nav class="flex flex-wrap gap-1 text-sm">
-			{#each links as link (link.href)}
-				<a
-					href={link.href}
-					class="rounded-md px-3 py-1.5 hover:bg-zinc-800"
-					class:bg-zinc-800={page.url.pathname === link.href}>{t(link.key)}</a
+<div class="min-h-screen bg-bg text-fg">
+	<header class="sticky top-0 z-10 border-b border-line bg-bg/85 backdrop-blur">
+		<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+			<a href="/" class="flex items-center gap-2 text-lg font-semibold tracking-tight">
+				<img src="/favicon.svg" alt="" width="24" height="24" class="size-6" />
+				Labdex
+			</a>
+			{#if !onLogin}
+				<nav class="flex flex-wrap gap-1 text-sm" aria-label={t('nav.main')}>
+					{#each links as link (link.href)}
+						{@const active = page.url.pathname === link.href}
+						<a
+							href={link.href}
+							aria-current={active ? 'page' : undefined}
+							class="rounded-md px-3 py-1.5 transition-colors {active
+								? 'bg-accent-soft font-medium text-link'
+								: 'text-muted hover:bg-surface-2 hover:text-fg'}">{t(link.key)}</a
+						>
+					{/each}
+				</nav>
+			{/if}
+			<div class="ml-auto flex items-center gap-2">
+				{#if !onLogin}
+					<a
+						href="/api/export.zip"
+						download
+						title={t('nav.export_hint')}
+						class="rounded-md px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+						>{t('nav.export')}</a
+					>
+				{/if}
+				<select
+					aria-label={t('nav.language')}
+					value={i18n.locale}
+					onchange={(e) => setLocale(e.currentTarget.value)}
+					class="input py-1"
 				>
-			{/each}
-		</nav>
-		<a
-			href="/api/export.zip"
-			download
-			title={t('nav.export_hint')}
-			class="ml-auto rounded-md px-3 py-1.5 text-sm hover:bg-zinc-800">{t('nav.export')}</a
-		>
-		{/if}
-		<select
-			aria-label={t('nav.language')}
-			value={i18n.locale}
-			onchange={(e) => setLocale(e.currentTarget.value)}
-			class="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm"
-			class:ml-auto={onLogin}
-		>
-			{#each languages as lang (lang.code)}
-				<option value={lang.code}>{lang.name}</option>
-			{/each}
-		</select>
-		{#if auth?.mode === 'password' && auth.user && !onLogin}
-			<button onclick={logout} class="rounded-md px-3 py-1.5 text-sm hover:bg-zinc-800"
-				>{t('login.logout')}</button
-			>
-		{:else if auth?.mode === 'proxy' && auth.user}
-			<span class="text-xs text-zinc-400">{auth.user}</span>
-		{/if}
+					{#each languages as lang (lang.code)}
+						<option value={lang.code}>{lang.name}</option>
+					{/each}
+				</select>
+				<button
+					onclick={cycleTheme}
+					title={t(`theme.${theme.mode}`)}
+					aria-label={t('theme.toggle', { mode: t(`theme.${theme.mode}`) })}
+					class="rounded-md border border-line-strong p-1.5 text-muted hover:bg-surface-2 hover:text-fg"
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"><path d={themeIcon[theme.mode]} /></svg
+					>
+				</button>
+				{#if auth?.mode === 'password' && auth.user && !onLogin}
+					<button
+						onclick={logout}
+						class="rounded-md px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+						>{t('login.logout')}</button
+					>
+				{:else if auth?.mode === 'proxy' && auth.user}
+					<span class="text-xs text-muted">{auth.user}</span>
+				{/if}
+			</div>
+		</div>
 	</header>
-	<main class="mx-auto max-w-6xl p-6">
+	<main class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
 		{#if auth?.mode === 'proxy' && auth.user === null}
-			<p class="mb-4 rounded-md border border-amber-700 bg-amber-950 p-3 text-sm text-amber-200" role="alert">
+			<p
+				class="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"
+				role="alert"
+			>
 				{t('login.proxy_required')}
 			</p>
 		{/if}

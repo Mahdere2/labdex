@@ -18,12 +18,12 @@
 	});
 </script>
 
-<h1 class="mb-2 text-2xl font-semibold">{t('runbook.title')}</h1>
-<p class="mb-6 max-w-3xl text-sm text-zinc-400">{t('runbook.intro')}</p>
+<h1 class="mb-2 text-2xl font-semibold tracking-tight">{t('runbook.title')}</h1>
+<p class="mb-6 max-w-3xl text-sm text-muted">{t('runbook.intro')}</p>
 
-{#if error}<p class="text-red-400">{error}</p>{/if}
+{#if error}<p class="text-red-700 dark:text-red-400">{error}</p>{/if}
 {#if loaded && books.length === 0}
-	<p class="text-zinc-400">{t('runbook.empty')}</p>
+	<p class="text-muted">{t('runbook.empty')}</p>
 {/if}
 
 <ul class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -31,13 +31,13 @@
 		<li>
 			<a
 				href="/runbook/?id={b.id}"
-				class="block rounded-lg border border-zinc-800 p-4 hover:border-zinc-600"
+				class="card block hover:border-line-strong"
 			>
-				<p class="text-xs text-zinc-500">{kindLabel(b.kind)}</p>
+				<p class="text-xs text-subtle">{kindLabel(b.kind)}</p>
 				<p class="text-lg font-medium">{b.name}</p>
-				<p class="mt-1 text-sm text-zinc-400">
+				<p class="mt-1 text-sm text-muted">
 					{t('runbook.steps', { count: b.steps })} ·
-					<span class:text-amber-400={b.open_tasks > 0}
+					<span class="{b.open_tasks > 0 ? 'text-amber-700 dark:text-amber-400' : ''}"
 						>{t('runbook.open_tasks', { count: b.open_tasks })}</span
 					>
 				</p>

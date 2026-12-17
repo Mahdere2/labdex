@@ -6,6 +6,7 @@
     "language": "Sprache",
     "export": "Export",
     "export_hint": "Dokumentation als Markdown herunterladen (ZIP)",
+    "main": "Hauptnavigation",
     "runbooks": "Runbooks",
     "security": "Sicherheit"
   },
@@ -13,6 +14,9 @@
     "title": "Inventar",
     "search": "Suchen…",
     "empty": "Noch keine Daten. Starte unter „Änderungen“ einen Scan.",
+    "loading": "Wird geladen…",
+    "no_match": "Nichts passt zu „{query}“.",
+    "count": "{count} Einträge",
     "rackula": "Rack-Layout für Rackula",
     "rackula_hint": "Die physischen Hosts als Start-Layout für Rackula herunterladen (.Rackula.zip)"
   },
@@ -42,12 +46,16 @@
     "save": "Speichern",
     "saved": "Gespeichert",
     "history": "Verlauf",
+    "history_scan": "Scan {id} · {date}",
+    "show_more": "Alle {count} Zeilen anzeigen",
+    "show_less": "Weniger anzeigen",
     "runbook": "Neuaufbau-Runbook",
     "history_scan": "Scan {id} · {date}"
   },
   "topology": {
     "title": "Topologie",
-    "route": "Route"
+    "route": "Route",
+    "legend": "Legende"
   },
   "value": {
     "yes": "ja",
@@ -207,6 +215,12 @@
     "traefik": "Traefik",
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
+  },
+  "theme": {
+    "toggle": "Design: {mode}. Klicken zum Wechseln.",
+    "system": "System",
+    "light": "Hell",
+    "dark": "Dunkel"
   },
   "login": {
     "title": "Bei Labdex anmelden",

@@ -5,21 +5,14 @@
 	import { goto } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { api } from '#lib/api.js';
+	import KindIcon from '#lib/components/KindIcon.svelte';
+	import { kindLabel } from '#lib/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { KIND_ORDER, kindStyle } from '#lib/kinds.js';
 
 	let nodes = $state.raw<Node[]>([]);
 	let edges = $state.raw<Edge[]>([]);
-
-	const colors: Record<string, string> = {
-		node: '#6366f1',
-		vm: '#0ea5e9',
-		lxc: '#14b8a6',
-		docker_host: '#2563eb',
-		linux_host: '#f43f5e',
-		container: '#22c55e',
-		service: '#a3e635',
-		domain: '#f59e0b'
-	};
+	let kinds = $state<string[]>([]);
 
 	$effect(() => {
 		api.topology().then((all) => {
@@ -42,13 +35,14 @@
 			for (const e of topo.edges) if (e.type !== 'depends_on') g.setEdge(String(e.from), String(e.to));
 			dagre.layout(g);
 
+			kinds = KIND_ORDER.filter((k) => topo.nodes.some((n) => n.kind === k));
 			nodes = topo.nodes.map((n) => {
 				const p = g.node(String(n.id));
 				return {
 					id: String(n.id),
 					position: { x: p.x - 85, y: p.y - 22 },
 					data: { label: n.name },
-					style: `border: 2px solid ${colors[n.kind] ?? '#71717a'}; width: 170px; background: #18181b; color: #f4f4f5;`
+					style: `border: 1px solid var(--color-line-strong); border-left: 4px solid ${kindStyle(n.kind).color}; border-radius: 8px; width: 170px; background: var(--color-surface); color: var(--color-fg); font-size: 12px;`
 				};
 			});
 			edges = topo.edges.map((e, i) => ({
@@ -71,8 +65,15 @@
 	});
 </script>
 
-<h1 class="mb-4 text-2xl font-semibold">{t('topology.title')}</h1>
-<div class="h-[75vh] overflow-hidden rounded-lg border border-zinc-800">
+<h1 class="mb-4 text-2xl font-semibold tracking-tight">{t('topology.title')}</h1>
+{#if kinds.length}
+	<ul class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t('topology.legend')}>
+		{#each kinds as kind (kind)}
+			<li class="flex items-center gap-1.5"><KindIcon {kind} size={12} />{kindLabel(kind)}</li>
+		{/each}
+	</ul>
+{/if}
+<div class="h-[75vh] overflow-hidden rounded-card border border-line bg-surface">
 	<SvelteFlow
 		bind:nodes
 		bind:edges
