@@ -52,6 +52,9 @@ class Index:
         c = norm(candidate)
         return None if c in self._ambiguous else self._map.get(c)
 
+    def ambiguous(self, candidate: str | None) -> bool:
+        return bool(candidate) and norm(candidate) in self._ambiguous
+
 
 def _is_loopback(address: str) -> bool:
     """True for 127.0.0.0/8, ::1 and 'localhost': nothing outside the host can reach those."""

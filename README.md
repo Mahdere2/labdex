@@ -109,6 +109,29 @@ Labdex reads which domain goes where and links each upstream to the container, s
 
 Matching works best when upstreams use container names or the Docker host's address with a published port; container bridge IPs work too as long as they are unique across your Docker hosts.
 
+### DNS and DHCP (AdGuard Home, Pi-hole)
+
+Local DNS records and DHCP leases complete the picture of names and addresses. Each record and lease is linked to the VM, LXC, Linux host or Docker host with that IP (in that order); a CNAME is linked to the record of its target. Both show up in the inventory and on entity pages, not in the topology diagram, where they would crowd everything else.
+
+```yaml
+- name: adguard
+  type: adguard_home
+  options:
+    url: http://10.0.10.2:3000      # web UI address
+    username: labdex
+    password: "..."
+- name: pihole
+  type: pihole
+  options:
+    url: http://10.0.10.3           # Pi-hole v6
+    password: "..."                 # an app password (Settings > Web interface / API)
+```
+
+- **AdGuard Home:** reads DNS rewrites (`/control/rewrite/list`) and, if AdGuard is your DHCP server, dynamic and static leases (`/control/dhcp/status`). The API has no read-only role; Labdex only sends GET requests.
+- **Pi-hole v6:** reads local DNS records (`dns.hosts`), CNAME records and DHCP leases. Labdex logs in with the password, reads, and logs out again, because Pi-hole allows only a few API sessions at once. Pi-hole v5 is not supported.
+
+The same note on plain HTTP applies: the password crosses the network unencrypted with an `http://` URL.
+
 Labdex has no login yet: run it on your LAN or behind your reverse proxy with authentication.
 
 ### Markdown export

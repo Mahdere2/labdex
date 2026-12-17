@@ -64,7 +64,9 @@
     "config": "Konfiguration",
     "compose": "Compose",
     "proxy": "Reverse Proxy",
-    "tls": "TLS"
+    "tls": "TLS",
+    "dns": "DNS",
+    "dhcp": "DHCP"
   },
   "field": {
     "reference": "Image",
@@ -135,7 +137,14 @@
     "expires_on": "Läuft ab",
     "forced": "HTTPS erzwungen",
     "active": "Aktiv",
-    "server": "Server"
+    "server": "Server",
+    "types": "Eintragstypen",
+    "answers": "Antworten",
+    "ip": "IP-Adresse",
+    "mac": "MAC-Adresse",
+    "hostname": "Hostname",
+    "static": "Statisch",
+    "expires": "Läuft ab"
   },
   "kind": {
     "node": "Proxmox-Nodes",
@@ -146,7 +155,9 @@
     "service": "systemd-Dienste",
     "domain": "Domains",
     "compose_project": "Compose-Projekte",
-    "linux_host": "Linux-Hosts"
+    "linux_host": "Linux-Hosts",
+    "dns_record": "DNS-Einträge",
+    "dhcp_lease": "DHCP-Leases"
   },
   "relation": {
     "runs_on": {
@@ -168,6 +179,10 @@
     "mounts": {
       "out": "Nutzt",
       "in": "Genutzt von"
+    },
+    "resolves_to": {
+      "out": "Zeigt auf",
+      "in": "Namen"
     }
   },
   "compose_error": {
