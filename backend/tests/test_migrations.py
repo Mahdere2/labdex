@@ -1,0 +1,47 @@
+"""#55: the schema comes from Alembic migrations, and they match the models."""
+
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import create_engine, inspect, text
+from sqlmodel import SQLModel
+
+from app import db
+
+
+def _diff(engine):
+    with engine.connect() as conn:
+        ctx = MigrationContext.configure(conn, opts={"render_as_batch": True})
+        return compare_metadata(ctx, SQLModel.metadata)
+
+
+def _version(engine):
+    with engine.connect() as conn:
+        return conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+
+
+def test_fresh_database_matches_the_models(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'fresh.db'}")
+    db.set_engine(engine)
+    db.init_db()
+    assert _diff(engine) == [], "models changed: add a migration (see CONTRIBUTING)"
+    db.init_db()  # running it again is a no-op
+    assert _version(engine) == db.BASELINE
+
+
+def test_database_from_before_migrations_is_adopted(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    SQLModel.metadata.create_all(engine)
+    with engine.begin() as conn:
+        # Simulate an install from before a table and a column existed.
+        conn.execute(text("DROP TABLE runbooksnapshot"))
+        conn.execute(text("ALTER TABLE scan DROP COLUMN errors"))
+        conn.execute(text("INSERT INTO scan (started_at, status) VALUES ('2026-01-01', 'ok')"))
+    db.set_engine(engine)
+    db.init_db()
+    insp = inspect(engine)
+    assert "runbooksnapshot" in insp.get_table_names()
+    assert "errors" in {c["name"] for c in insp.get_columns("scan")}
+    assert _version(engine) == db.BASELINE
+    assert _diff(engine) == []
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM scan")).scalar_one() == 1  # data kept

@@ -1,11 +1,22 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
+from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Connection, inspect, text
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
+import app.models  # noqa: F401  registers the tables on SQLModel.metadata
 from app.config import settings
+
+log = logging.getLogger("labdex.db")
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+# The first migration: the schema as it was when migrations were introduced.
+BASELINE = "0001"
 
 _engine: Engine | None = None
 
@@ -24,8 +35,44 @@ def set_engine(engine: Engine) -> None:
     _engine = engine
 
 
+def alembic_config(connection: Connection | None = None) -> Config:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg.attributes["configure_logger"] = False  # keep Labdex's own logging setup
+    if connection is not None:
+        cfg.attributes["connection"] = connection
+    return cfg
+
+
+def _adopt_unversioned(connection: Connection) -> None:
+    """A database from before migrations existed: add what it lacks compared with the
+    baseline, so it can be stamped as the baseline and upgraded from there."""
+    SQLModel.metadata.create_all(connection)  # only creates missing tables
+    inspector = inspect(connection)
+    for table in SQLModel.metadata.sorted_tables:
+        present = {c["name"] for c in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in present:
+                continue
+            # SQLite can only add nullable columns without a default in place; existing rows
+            # get NULL, which every column added during development accepts.
+            kind = column.type.compile(dialect=connection.dialect)
+            log.warning("Adding missing column %s.%s", table.name, column.name)
+            connection.execute(
+                text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}')
+            )
+
+
 def init_db() -> None:
-    SQLModel.metadata.create_all(get_engine())
+    """Create or upgrade the database to the latest migration."""
+    with get_engine().begin() as connection:
+        tables = set(inspect(connection).get_table_names())
+        cfg = alembic_config(connection)
+        if tables and "alembic_version" not in tables:
+            log.info("Database has no migration history yet; adopting it as the baseline")
+            _adopt_unversioned(connection)
+            command.stamp(cfg, BASELINE)
+        command.upgrade(cfg, "head")
 
 
 def get_session() -> Iterator[Session]:
