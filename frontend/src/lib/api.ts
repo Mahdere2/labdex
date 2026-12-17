@@ -48,16 +48,36 @@ export type Scan = {
   errors: string[];
 };
 
+export type AuthInfo = {
+  mode: "none" | "password" | "proxy";
+  user: string | null;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
-    headers: { "Content-Type": "application/json" },
     ...init,
+    // The header proves the request comes from this UI (see backend app/auth.py).
+    headers: { "Content-Type": "application/json", "X-Labdex-CSRF": "1" },
   });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    const next = location.pathname + location.search;
+    location.href = `/login/?next=${encodeURIComponent(next)}`;
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.detail ?? `${res.status} ${res.statusText}`);
+  }
   return res.json();
 }
 
 export const api = {
+  me: () => request<AuthInfo>("/auth/me"),
+  login: (password: string) =>
+    request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }),
+  logout: () => request("/auth/logout", { method: "POST" }),
   entities: () => request<Entity[]>("/entities"),
   entity: (id: number) => request<EntityDetail>(`/entities/${id}`),
   topology: () => request<Topology>("/topology"),

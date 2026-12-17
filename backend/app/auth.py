@@ -1,0 +1,241 @@
+"""Optional login (issue #13).
+
+Three modes, set with LABDEX_AUTH:
+- ``none`` (default): no login; run Labdex on a trusted network or behind a proxy with auth.
+- ``password``: one user, one password. The password is stored as a scrypt hash, the session is a
+  signed cookie (HttpOnly, SameSite=Strict) and every write request must carry the
+  ``X-Labdex-CSRF`` header, which a foreign site cannot set without a CORS preflight.
+- ``proxy``: a reverse proxy with forward auth (Authelia, Authentik, ...) logs the user in and
+  passes the user name in a header (default ``Remote-User``).
+
+Run ``python -m app.auth`` to turn a password into a hash for LABDEX_PASSWORD_HASH.
+"""
+
+from __future__ import annotations
+
+import base64
+import getpass
+import hashlib
+import hmac
+import ipaddress
+import secrets
+import sys
+import threading
+import time
+from collections.abc import Awaitable, Callable
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
+
+from app.config import settings
+
+COOKIE = "labdex_session"
+CSRF_HEADER = "X-Labdex-CSRF"
+SESSION_DAYS = 30
+PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/login", "/api/auth/logout"}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+# scrypt cost: ~50 ms and 16 MiB per check on a small server.
+_N, _R, _P = 2**14, 8, 1
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=_N, r=_R, p=_P)
+    return f"scrypt${_N}${_R}${_P}${_b64(salt)}${_b64(digest)}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        algo, n, r, p, salt, digest = stored.split("$")
+        if algo != "scrypt":
+            return False
+        expected = _unb64(digest)
+        actual = hashlib.scrypt(
+            password.encode(), salt=_unb64(salt), n=int(n), r=int(r), p=int(p), dklen=len(expected)
+        )
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+def _password_hash() -> str | None:
+    if settings.password_hash:
+        return settings.password_hash
+    if settings.password:
+        # Plain password from the environment: hash once per process, never store it.
+        if _state.get("plain_hash") is None:
+            _state["plain_hash"] = hash_password(settings.password)
+        return _state["plain_hash"]
+    return None
+
+
+_state: dict[str, str | None] = {}
+
+
+def _secret() -> bytes:
+    """Signing key for session cookies, created once in the data directory."""
+    path = settings.data_dir / "session.key"
+    if not path.exists():
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(secrets.token_bytes(32))
+        path.chmod(0o600)
+    return path.read_bytes()
+
+
+def _sign(payload: str) -> str:
+    return _b64(hmac.new(_secret(), payload.encode(), hashlib.sha256).digest())
+
+
+def make_session(user: str = "admin") -> str:
+    expires = int(time.time()) + SESSION_DAYS * 86400
+    payload = f"{user}|{expires}"
+    return f"{_b64(payload.encode())}.{_sign(payload)}"
+
+
+def read_session(token: str | None) -> str | None:
+    if not token or "." not in token:
+        return None
+    raw, sig = token.rsplit(".", 1)
+    try:
+        payload = _unb64(raw).decode()
+        user, expires = payload.rsplit("|", 1)
+        valid_until = int(expires)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not hmac.compare_digest(sig, _sign(payload)) or valid_until < time.time():
+        return None
+    return user
+
+
+# --- Brute-force protection: after 5 failures from one address, wait a minute. ---------------
+
+_failures: dict[str, list[float]] = {}
+_failures_lock = threading.Lock()
+MAX_FAILURES, WINDOW = 5, 60.0
+
+
+def _blocked(client: str) -> bool:
+    now = time.monotonic()
+    with _failures_lock:
+        recent = [t for t in _failures.get(client, []) if now - t < WINDOW]
+        _failures[client] = recent
+        return len(recent) >= MAX_FAILURES
+
+
+def _record_failure(client: str) -> None:
+    with _failures_lock:
+        _failures.setdefault(client, []).append(time.monotonic())
+
+
+# --- Proxy mode -----------------------------------------------------------------------------
+
+
+def _from_trusted_proxy(request: Request) -> bool:
+    trusted = [n.strip() for n in settings.auth_trusted_proxies.split(",") if n.strip()]
+    if not trusted:
+        return True
+    host = request.client.host if request.client else ""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(address in ipaddress.ip_network(net, strict=False) for net in trusted)
+
+
+def current_user(request: Request) -> str | None:
+    mode = settings.auth
+    if mode == "none":
+        return "anonymous"
+    if mode == "proxy":
+        user = request.headers.get(settings.auth_proxy_header)
+        return user if user and _from_trusted_proxy(request) else None
+    return read_session(request.cookies.get(COOKIE))
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    """Guards /api/*. The UI files stay public; the UI asks /api/auth/me and shows the login."""
+
+    async def dispatch(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        path = request.url.path
+        if settings.auth == "none" or not path.startswith("/api/") or path in PUBLIC_PATHS:
+            return await call_next(request)
+        if current_user(request) is None:
+            return JSONResponse({"detail": "Not logged in"}, status_code=401)
+        if (
+            settings.auth == "password"
+            and request.method not in SAFE_METHODS
+            and request.headers.get(CSRF_HEADER) != "1"
+        ):
+            return JSONResponse({"detail": "Missing CSRF header"}, status_code=403)
+        return await call_next(request)
+
+
+# --- Routes ---------------------------------------------------------------------------------
+
+router = APIRouter(prefix="/api/auth")
+
+
+class LoginIn(BaseModel):
+    password: str
+
+
+@router.get("/me")
+def me(request: Request) -> dict[str, str | None]:
+    return {"mode": settings.auth, "user": current_user(request)}
+
+
+@router.post("/login")
+def login(body: LoginIn, request: Request, response: Response) -> dict[str, str]:
+    if settings.auth != "password":
+        raise HTTPException(400, "Password login is not enabled")
+    if request.headers.get(CSRF_HEADER) != "1":
+        raise HTTPException(403, "Missing CSRF header")
+    stored = _password_hash()
+    if stored is None:
+        raise HTTPException(500, "Set LABDEX_PASSWORD_HASH (or LABDEX_PASSWORD)")
+    client = request.client.host if request.client else "?"
+    if _blocked(client):
+        raise HTTPException(429, "Too many failed logins, try again in a minute")
+    if not verify_password(body.password, stored):
+        _record_failure(client)
+        raise HTTPException(401, "Wrong password")
+    response.set_cookie(
+        COOKIE,
+        make_session(),
+        max_age=SESSION_DAYS * 86400,
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https" or settings.secure_cookies,
+        path="/",
+    )
+    return {"user": "admin"}
+
+
+@router.post("/logout")
+def logout(response: Response) -> dict[str, bool]:
+    response.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
+
+
+def _main() -> None:
+    password = getpass.getpass("Password: ")
+    if not password or password != getpass.getpass("Repeat: "):
+        sys.exit("Passwords are empty or do not match.")
+    print(hash_password(password))
+
+
+if __name__ == "__main__":
+    _main()

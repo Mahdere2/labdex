@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     demo: bool = False
     scan_interval_hours: float = 24.0
     static_dir: Path | None = None
+
+    # Login (see app/auth.py): none, password or proxy (forward-auth header).
+    auth: Literal["none", "password", "proxy"] = "none"
+    password_hash: str | None = None
+    password: str | None = None
+    auth_proxy_header: str = "Remote-User"
+    auth_trusted_proxies: str = ""  # comma-separated IPs/CIDRs allowed to set the header
+    secure_cookies: bool = False  # set when TLS ends at a proxy and Labdex sees plain http
 
     @property
     def database_url(self) -> str:

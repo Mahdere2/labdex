@@ -10,6 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
 from app.api.routes import router
+from app.auth import AuthMiddleware
+from app.auth import router as auth_router
 from app.config import settings
 from app.core.export import export_after_scan
 from app.core.scan import run_scan
@@ -27,6 +29,9 @@ def scheduled_scan() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.auth == "password" and not (settings.password_hash or settings.password):
+        # Fail closed: a login mode without a password must not start unprotected.
+        raise RuntimeError("LABDEX_AUTH=password needs LABDEX_PASSWORD_HASH or LABDEX_PASSWORD")
     init_db()
     scheduler = BackgroundScheduler()
     if settings.scan_interval_hours > 0:
@@ -40,6 +45,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Labdex", version="0.1.0", lifespan=lifespan)
+app.add_middleware(AuthMiddleware)
+app.include_router(auth_router)
 app.include_router(router)
 
 static_dir = settings.static_dir or Path(__file__).resolve().parents[2] / "frontend" / "build"

@@ -11,6 +11,9 @@ services:
       # Optional, read-only: folders that hold your Compose files, so Labdex can show them.
       # - /srv:/hostfs/srv:ro                       # Linux
       # - C:/Users/you:/hostfs/home:ro               # Windows (Docker Desktop)
+    # environment:                       # optional login, see "Login" in the README
+    #   LABDEX_AUTH: password
+    #   LABDEX_PASSWORD_HASH: "scrypt$$16384$$8$$1$$..."   # from: python -m app.auth ($ doubled)
     restart: unless-stopped
 
   socket-proxy:

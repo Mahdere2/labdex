@@ -184,5 +184,11 @@
     "traefik": "Traefik",
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
+  },
+  "login": {
+    "title": "Bei Labdex anmelden",
+    "password": "Passwort",
+    "submit": "Anmelden",
+    "logout": "Abmelden"
   }
 }
