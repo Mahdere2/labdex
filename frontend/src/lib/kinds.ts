@@ -1,4 +1,6 @@
-/** Color and icon per entity kind, shared by the inventory, entity pages and the topology. */
+/** Color and icon per entity kind, shared by the inventory, entity pages and the topology.
+ *  Colors are CSS variables (layout.css) with a light and a dark value, each at least 3:1
+ *  against the card surface. */
 
 type KindStyle = { color: string; icon: string };
 
@@ -21,21 +23,21 @@ const ICONS = {
 };
 
 export const KINDS: Record<string, KindStyle> = {
-  node: { color: "#6366f1", icon: ICONS.server },
-  vm: { color: "#0ea5e9", icon: ICONS.monitor },
-  lxc: { color: "#14b8a6", icon: ICONS.box },
-  docker_host: { color: "#2563eb", icon: ICONS.layers },
-  linux_host: { color: "#f43f5e", icon: ICONS.terminal },
-  container: { color: "#22c55e", icon: ICONS.cube },
-  service: { color: "#84cc16", icon: ICONS.gear },
-  domain: { color: "#f59e0b", icon: ICONS.globe },
-  compose_project: { color: "#a855f7", icon: ICONS.files },
-  dns_record: { color: "#06b6d4", icon: ICONS.hash },
-  dhcp_lease: { color: "#64748b", icon: ICONS.plug },
+  node: { color: "var(--kind-node)", icon: ICONS.server },
+  vm: { color: "var(--kind-vm)", icon: ICONS.monitor },
+  lxc: { color: "var(--kind-lxc)", icon: ICONS.box },
+  docker_host: { color: "var(--kind-docker-host)", icon: ICONS.layers },
+  linux_host: { color: "var(--kind-linux-host)", icon: ICONS.terminal },
+  container: { color: "var(--kind-container)", icon: ICONS.cube },
+  service: { color: "var(--kind-service)", icon: ICONS.gear },
+  domain: { color: "var(--kind-domain)", icon: ICONS.globe },
+  compose_project: { color: "var(--kind-compose-project)", icon: ICONS.files },
+  dns_record: { color: "var(--kind-dns-record)", icon: ICONS.hash },
+  dhcp_lease: { color: "var(--kind-dhcp-lease)", icon: ICONS.plug },
 };
 
 /** Order of kinds in the inventory and the legend: infrastructure first, names last. */
 export const KIND_ORDER = Object.keys(KINDS);
 
 export const kindStyle = (kind: string): KindStyle =>
-  KINDS[kind] ?? { color: "#71717a", icon: ICONS.dot };
+  KINDS[kind] ?? { color: "var(--color-subtle)", icon: ICONS.dot };

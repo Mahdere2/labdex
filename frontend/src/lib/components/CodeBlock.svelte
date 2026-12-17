@@ -4,7 +4,8 @@
 	// Long files are cut to the first lines until the reader asks for the rest.
 	let { code, limit = 25 }: { code: string; limit?: number } = $props();
 	let open = $state(false);
-	const lines = $derived(code.split('\n'));
+	// A trailing newline does not start another line.
+	const lines = $derived(code.replace(/\n$/, '').split('\n'));
 	const long = $derived(lines.length > limit + 5);
 	const shown = $derived(long && !open ? lines.slice(0, limit).join('\n') : code);
 </script>

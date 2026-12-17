@@ -174,8 +174,9 @@
 				</section>
 			{/if}
 			<section class="card">
-				<h2 class="card-title">{t('entity.notes')}</h2>
+				<h2 class="card-title" id="notes-title">{t('entity.notes')}</h2>
 				<textarea
+					aria-labelledby="notes-title"
 					bind:value={note}
 					rows="8"
 					class="input w-full p-2 font-mono"

@@ -11,13 +11,24 @@ function apply() {
   const dark =
     theme.mode === "dark" || (theme.mode === "system" && media().matches);
   document.documentElement.classList.toggle("dark", dark);
+  // Keep the browser UI color in step with the theme the page actually shows.
+  for (const meta of document.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"]',
+  )) {
+    meta.content = dark ? "#09090b" : "#fafaf9";
+  }
 }
+
+let listening = false;
 
 export function initTheme() {
   const stored = localStorage.getItem(KEY);
   theme.mode = stored === "light" || stored === "dark" ? stored : "system";
   apply();
-  media().addEventListener("change", apply);
+  if (!listening) {
+    media().addEventListener("change", apply);
+    listening = true;
+  }
 }
 
 export function cycleTheme() {

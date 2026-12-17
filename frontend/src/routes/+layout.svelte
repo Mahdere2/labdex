@@ -1,5 +1,6 @@
 <script lang="ts">
 	import './layout.css';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 	import { i18n, languages, setLocale, t } from '#lib/i18n/index.svelte.js';
@@ -13,7 +14,7 @@
 		{ href: '/changes/', key: 'nav.changes' }
 	];
 
-	$effect(() => initTheme());
+	onMount(initTheme);
 
 	const themeIcon = {
 		system: 'M3 4h18v12H3zM8 20h8M12 16v4',

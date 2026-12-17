@@ -55,7 +55,10 @@
 </div>
 
 {#if error}
-	<p class="card border-red-300 text-sm text-red-700 dark:border-red-900 dark:text-red-300">
+	<p
+		class="card border-red-300 text-sm text-red-700 dark:border-red-900 dark:text-red-300"
+		role="alert"
+	>
 		{error}
 	</p>
 {:else if !loaded}

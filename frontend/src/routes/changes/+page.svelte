@@ -63,7 +63,7 @@
 			<span class="mr-2 font-medium {color[c.kind]}">{t(`change.${c.kind}`)}</span>
 			<a href="/entity/?id={c.entity.id}" class="hover:underline">{c.entity.name}</a>
 			{#each Object.entries(c.diff) as [field, d] (field)}
-				<div class="mt-1 ml-6 font-mono text-xs text-muted">
+				<div class="mt-1 ml-6 font-mono text-xs break-all text-muted">
 					{field}: {JSON.stringify(d.old)} → {JSON.stringify(d.new)}
 				</div>
 			{/each}
