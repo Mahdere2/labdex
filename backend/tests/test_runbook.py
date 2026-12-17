@@ -174,3 +174,12 @@ def test_docker_on_linux_on_vm_is_not_its_own_host(session):
     session.commit()
     hosts = [(h.kind, h.name) for h in Inventory(session).hosts()]
     assert hosts == [("docker_host", "standalone"), ("vm", "vm1")]
+
+
+def test_quoted_secrets_are_masked():
+    from app.core.masking import MASK, mask_text
+
+    for text in ('--password="a b c"', "--password='a b c'", "--password=abc", 'TOKEN: "x"'):
+        out = mask_text(text)
+        assert MASK in out and "a b c" not in out and "abc" not in out and '"x"' not in out
+    assert mask_text('KeyFile="/etc/x.pem"') == 'KeyFile="/etc/x.pem"'

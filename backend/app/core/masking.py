@@ -23,7 +23,8 @@ def mask_url_credentials(text: str) -> str:
 # `--password=x`, `--api-token x`, `DB_PASS: x`, `secret=x` in command lines and config text.
 _SECRET_ARG = re.compile(
     r"(?P<name>(?:--?)?[A-Za-z0-9_.-]*(?:PASS|SECRET|TOKEN|KEY|CREDENTIAL|PRIVATE|AUTH|SALT)"
-    r"[A-Za-z0-9_.-]*)(?P<sep>=|:[ \t]*|(?<=[A-Za-z0-9_.-])[ \t]+(?=[^-\s]))(?P<value>[^\s\"']+)",
+    r"[A-Za-z0-9_.-]*)(?P<sep>=|:[ \t]*|(?<=[A-Za-z0-9_.-])[ \t]+(?=[^-\s]))"
+    r"""(?P<value>"[^"]*"|'[^']*'|[^\s"']+)""",
     re.IGNORECASE,
 )
 
@@ -46,6 +47,7 @@ def mask_text(text: str) -> str:
             or name.upper().endswith(("FILE", "PATH", "DIR"))
         ):
             return m.group(0)
-        return f"{name}{sep}{MASK}"
+        quote = value[0] if value[0] in "\"'" else ""
+        return f"{name}{sep}{quote}{MASK}{quote}"
 
     return mask_url_credentials(_SECRET_ARG.sub(repl, text))
