@@ -75,6 +75,7 @@ def test_names_link_to_machines():
         ent("linux_host", "nas", address="10.0.10.30"),
         ent("vm", "a", ips=["10.0.10.99"]),
         ent("vm", "b", ips=["10.0.10.99"]),
+        ent("linux_host", "host-99", address="10.0.10.99"),  # must not win over the ambiguous VMs
         ent("dns_record", "docker.lan", dns={"answers": ["10.0.10.21"]}),
         ent("dns_record", "nas.lan", dns={"answers": ["10.0.10.30"]}),
         ent("dns_record", "alias.lan", dns={"answers": ["nas.lan"]}),

@@ -1,7 +1,8 @@
 """Links DNS records and DHCP leases to the machine that owns the address.
 
 An address points to, in this order: a VM or LXC with that IP, a Linux host, a Docker host. A
-CNAME points to the record of its target name. Addresses two machines share never match.
+CNAME points to the record of its target name. Addresses two machines of the same level share
+never match, and they do not fall through to the next level either.
 """
 
 from __future__ import annotations
@@ -29,7 +30,14 @@ def resolve_names(
             records.add([e.name], key)
 
     def machine(address: str | None) -> GlobalKey | None:
-        return guests.get(address) or linux_hosts.get(address) or docker_hosts.get(address)
+        # Stop at the first level that knows the address: if two guests share it, guessing the
+        # host instead would link the name to the wrong machine.
+        for index in (guests, linux_hosts, docker_hosts):
+            if index.ambiguous(address):
+                return None
+            if found := index.get(address):
+                return found
+        return None
 
     links: list[tuple[GlobalKey, GlobalKey, str]] = []
     for source, e in entities:
