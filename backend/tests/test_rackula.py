@@ -3,7 +3,7 @@ import zipfile
 
 import yaml
 
-from app.core.rackula import build_layout
+from app.core.rackula import build_layout, distinct_hosts
 from app.models import Entity
 
 
@@ -48,3 +48,18 @@ def test_rackula_download_on_demo(client):
     # Only pve1 is physical: docker-01 and adguard run on guests.
     assert [d["name"] for d in layout["rack"]["devices"]] == ["pve1"]
     assert client.get("/api/export/rackula.zip", params={"height": 0}).status_code == 422
+
+
+def test_host_on_a_proxmox_node_is_not_a_second_machine():
+    def host(i, kind, name):
+        return (Entity(id=i, source="s", kind=kind, external_id=name, name=name), {})
+
+    hosts = [
+        host(1, "node", "pve1"),
+        host(2, "linux_host", "PVE1.lan"),  # scanned over SSH on the node itself
+        host(3, "docker_host", "pve1"),
+        host(4, "linux_host", "nas"),
+        host(5, "docker_host", "docker-01"),  # runs in a VM
+    ]
+    kept = [e.name for e, _ in distinct_hosts(hosts, runs_on={5})]
+    assert kept == ["pve1", "nas"]

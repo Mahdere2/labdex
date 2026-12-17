@@ -65,9 +65,29 @@ def physical_hosts(session: Session) -> list[tuple[Entity, dict[str, Any]]]:
             select(Relation.from_id).where(Relation.scan_id == scan.id, Relation.type == "runs_on")
         )
     )
+    return distinct_hosts([(e, s.attributes) for e, s in rows], runs_on)
+
+
+def _short(name: str) -> str:
+    return name.split(".", 1)[0].strip().lower()
+
+
+def distinct_hosts(
+    hosts: list[tuple[Entity, dict[str, Any]]], runs_on: set[int | None]
+) -> list[tuple[Entity, dict[str, Any]]]:
+    """One entry per physical machine.
+
+    Drops hosts that run on something else, and Linux or Docker hosts scanned on a Proxmox node:
+    the matcher does not link those to the node, but they share its host name.
+    """
+    nodes = {_short(e.name) for e, _ in hosts if e.kind == "node"}
     order = {kind: i for i, kind in enumerate(HOST_KINDS)}
     return sorted(
-        ((e, s.attributes) for e, s in rows if e.id not in runs_on),
+        (
+            (e, attrs)
+            for e, attrs in hosts
+            if e.id not in runs_on and not (e.kind != "node" and _short(e.name) in nodes)
+        ),
         key=lambda row: (order[row[0].kind], row[0].name),
     )
 

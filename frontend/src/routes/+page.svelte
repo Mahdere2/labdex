@@ -28,7 +28,7 @@
 	});
 </script>
 
-<div class="mb-6 flex items-center justify-between gap-4">
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
 	<h1 class="text-2xl font-semibold">{t('inventory.title')}</h1>
 	<a
 		href="/api/export/rackula.zip"
@@ -40,7 +40,7 @@
 	<input
 		bind:value={query}
 		placeholder={t('inventory.search')}
-		class="w-64 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+		class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:w-64"
 	/>
 </div>
 
