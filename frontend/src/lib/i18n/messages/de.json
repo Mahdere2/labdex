@@ -5,7 +5,8 @@
     "changes": "Änderungen",
     "language": "Sprache",
     "export": "Export",
-    "export_hint": "Dokumentation als Markdown herunterladen (ZIP)"
+    "export_hint": "Dokumentation als Markdown herunterladen (ZIP)",
+    "security": "Sicherheit"
   },
   "inventory": {
     "title": "Inventar",
@@ -208,6 +209,26 @@
     "submit": "Anmelden",
     "logout": "Abmelden",
     "proxy_required": "Du bist nicht angemeldet. Öffne Labdex über deinen Reverse-Proxy, damit er dich anmeldet."
+  },
+  "security": {
+    "title": "Sicherheitshinweise",
+    "intro": "Dinge, die einen zweiten Blick wert sind, aus dem letzten Scan. Labdex ist kein Schwachstellenscanner.",
+    "none": "Keine Hinweise im letzten Scan.",
+    "severity": {
+      "high": "Hoch",
+      "medium": "Mittel",
+      "low": "Niedrig"
+    },
+    "kind": {
+      "privileged": "Läuft privilegiert: voller Zugriff auf den Host.",
+      "docker_socket": "Docker-Socket beschreibbar unter {target} eingebunden: der Container steuert Docker auf dem Host.",
+      "host_network": "Nutzt das Host-Netzwerk: jeder geöffnete Port ist erreichbar.",
+      "open_port": "Port {ports} ist auf allen Schnittstellen veröffentlicht, ohne Proxy-Route.",
+      "proxy_bypass": "Port {ports} ist auf allen Schnittstellen veröffentlicht, obwohl eine Proxy-Route existiert: er ist am Proxy vorbei erreichbar.",
+      "unpinned_image": "Image {image} hat keinen Versions-Tag: ein Neuaufbau kann etwas anderes ziehen.",
+      "old_image": "Image gebaut am {date}, vor über einem Jahr."
+    },
+    "load_failed": "Sicherheitshinweise konnten nicht geladen werden: {error}"
   },
   "schedule": {
     "title": "Geplante Scans",
