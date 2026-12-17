@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
+	import { api, type AuthInfo } from '#lib/api.js';
 	import { i18n, languages, setLocale, t } from '#lib/i18n/index.svelte.js';
 	import { cycleTheme, initTheme, theme } from '#lib/theme.svelte.js';
 
@@ -24,6 +25,27 @@
 			'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
 		dark: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'
 	};
+
+	let auth = $state<AuthInfo | null>(null);
+	const onLogin = $derived(page.url.pathname.startsWith('/login'));
+	$effect(() => {
+		api
+			.me()
+			.then((a) => {
+				auth = a;
+				if (a.mode === 'password' && a.user === null && !location.pathname.startsWith('/login')) {
+					location.href = `/login/?next=${encodeURIComponent(location.pathname + location.search)}`;
+				}
+			})
+			.catch(() => {
+				// The pages show their own load errors; the header just stays without a user.
+			});
+	});
+
+	async function logout() {
+		await api.logout();
+		location.href = '/login/';
+	}
 </script>
 
 <svelte:head>
@@ -37,26 +59,30 @@
 				<img src="/favicon.svg" alt="" width="24" height="24" class="size-6" />
 				Labdex
 			</a>
-			<nav class="flex flex-wrap gap-1 text-sm" aria-label={t('nav.main')}>
-				{#each links as link (link.href)}
-					{@const active = page.url.pathname === link.href}
-					<a
-						href={link.href}
-						aria-current={active ? 'page' : undefined}
-						class="rounded-md px-3 py-1.5 transition-colors {active
-							? 'bg-accent-soft font-medium text-link'
-							: 'text-muted hover:bg-surface-2 hover:text-fg'}">{t(link.key)}</a
-					>
-				{/each}
-			</nav>
+			{#if !onLogin}
+				<nav class="flex flex-wrap gap-1 text-sm" aria-label={t('nav.main')}>
+					{#each links as link (link.href)}
+						{@const active = page.url.pathname === link.href}
+						<a
+							href={link.href}
+							aria-current={active ? 'page' : undefined}
+							class="rounded-md px-3 py-1.5 transition-colors {active
+								? 'bg-accent-soft font-medium text-link'
+								: 'text-muted hover:bg-surface-2 hover:text-fg'}">{t(link.key)}</a
+						>
+					{/each}
+				</nav>
+			{/if}
 			<div class="ml-auto flex items-center gap-2">
-				<a
-					href="/api/export.zip"
-					download
-					title={t('nav.export_hint')}
-					class="rounded-md px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
-					>{t('nav.export')}</a
-				>
+				{#if !onLogin}
+					<a
+						href="/api/export.zip"
+						download
+						title={t('nav.export_hint')}
+						class="rounded-md px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+						>{t('nav.export')}</a
+					>
+				{/if}
 				<select
 					aria-label={t('nav.language')}
 					value={i18n.locale}
@@ -85,10 +111,27 @@
 						aria-hidden="true"><path d={themeIcon[theme.mode]} /></svg
 					>
 				</button>
+				{#if auth?.mode === 'password' && auth.user && !onLogin}
+					<button
+						onclick={logout}
+						class="rounded-md px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+						>{t('login.logout')}</button
+					>
+				{:else if auth?.mode === 'proxy' && auth.user}
+					<span class="text-xs text-muted">{auth.user}</span>
+				{/if}
 			</div>
 		</div>
 	</header>
 	<main class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+		{#if auth?.mode === 'proxy' && auth.user === null}
+			<p
+				class="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"
+				role="alert"
+			>
+				{t('login.proxy_required')}
+			</p>
+		{/if}
 		{@render children()}
 	</main>
 </div>
