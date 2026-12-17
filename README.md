@@ -4,7 +4,11 @@
 
 > Status: early development (v0.1 in progress). Not ready for production use yet.
 
-![Topology](docs/screenshot-topology.png)
+```bash
+docker run --rm -p 8000:8000 -e LABDEX_DEMO=1 ghcr.io/darknesshyper/labdex:main   # then open http://localhost:8000
+```
+
+![Labdex: inventory, topology and a container page](docs/demo.gif)
 
 ## Why
 
