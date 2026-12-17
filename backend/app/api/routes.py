@@ -111,7 +111,14 @@ def _compose_service(
 def topology(session: SessionDep) -> dict[str, Any]:
     latest = _latest_scan_id(session)
     nodes = session.exec(select(Entity).where(Entity.last_seen_scan == latest)).all()
-    edges = session.exec(select(Relation).where(Relation.scan_id == latest)).all()
+    shown = {n.id for n in nodes}
+    # Links to entities of a source that failed in this scan are kept for matching, but the
+    # graph only draws what this scan saw.
+    edges = [
+        e
+        for e in session.exec(select(Relation).where(Relation.scan_id == latest))
+        if e.from_id in shown and e.to_id in shown
+    ]
     return {
         "scan_id": latest,
         "nodes": [{"id": n.id, "kind": n.kind, "name": n.name, "source": n.source} for n in nodes],

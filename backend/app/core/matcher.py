@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from app.collectors.base import CollectedEntity
+from app.core.names import resolve_names
 from app.core.upstreams import norm as _norm
 from app.core.upstreams import resolve as resolve_upstreams
 
@@ -51,4 +52,6 @@ def match(
         if guest:
             links.append(((source, e.kind, e.external_id), guest, "runs_on"))
     # Domains -> containers/services; uses the runs_on links found so far.
-    return links + resolve_upstreams(entities, [*relations, *links])
+    links += resolve_upstreams(entities, [*relations, *links])
+    # DNS records and DHCP leases -> the machine with that address.
+    return links + resolve_names(entities)

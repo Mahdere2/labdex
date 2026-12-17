@@ -38,6 +38,17 @@ sources:
   #   type: caddy
   #   options:
   #     url: http://10.0.10.21:2019 # admin API, keep it on a private network
+  # - name: adguard
+  #   type: adguard_home
+  #   options:
+  #     url: http://10.0.10.2:3000  # DNS rewrites and DHCP leases
+  #     username: labdex
+  #     password: "..."
+  # - name: pihole
+  #   type: pihole
+  #   options:
+  #     url: http://10.0.10.3       # Pi-hole v6
+  #     password: "..."             # app password
 
 # Optional: write the documentation as Markdown after every scan.
 # export:

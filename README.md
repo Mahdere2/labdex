@@ -1,10 +1,18 @@
-# Labdex
+<p align="center"><img src="docs/logo.svg" alt="" width="96" height="96"></p>
 
-**Homelab documentation that writes itself.** Labdex reads your Proxmox cluster, Docker hosts and reverse proxy, read-only, and turns them into always-current documentation: what runs, how it runs, and how to rebuild it when a server dies.
+<h1 align="center">Labdex</h1>
+
+<p align="center"><b>Homelab documentation that writes itself.</b></p>
+
+Labdex reads your Proxmox cluster, Docker hosts, systemd services and reverse proxies, read-only, and turns them into always-current documentation: an inventory, a topology and a Markdown export for your docs repo. What runs and how it runs today; rebuild runbooks and DNS names are next.
 
 > Status: early development (v0.1 in progress). Not ready for production use yet.
 
-![Topology](docs/screenshot-topology.png)
+```bash
+docker run --rm -p 8000:8000 -e LABDEX_DEMO=1 ghcr.io/darknesshyper/labdex:main   # then open http://localhost:8000
+```
+
+![Labdex: inventory, topology and a container page](docs/demo.gif)
 
 ## Why
 
@@ -100,6 +108,29 @@ Labdex reads which domain goes where and links each upstream to the container, s
 **Credentials over plain HTTP:** with an `http://` URL, the Traefik basic-auth password and the NPM password (and its session token) cross the network unencrypted. That is fine on a trusted LAN segment or a Docker network shared only with Labdex; otherwise put the API behind HTTPS and use an `https://` URL (`verify_ssl: false` for self-signed certificates). Passwords in upstream URLs are masked before they are stored.
 
 Matching works best when upstreams use container names or the Docker host's address with a published port; container bridge IPs work too as long as they are unique across your Docker hosts.
+
+### DNS and DHCP (AdGuard Home, Pi-hole)
+
+Local DNS records and DHCP leases complete the picture of names and addresses. Each record and lease is linked to the VM, LXC, Linux host or Docker host with that IP (in that order); a CNAME is linked to the record of its target. Both show up in the inventory and on entity pages, not in the topology diagram, where they would crowd everything else.
+
+```yaml
+- name: adguard
+  type: adguard_home
+  options:
+    url: http://10.0.10.2:3000      # web UI address
+    username: labdex
+    password: "..."
+- name: pihole
+  type: pihole
+  options:
+    url: http://10.0.10.3           # Pi-hole v6
+    password: "..."                 # an app password (Settings > Web interface / API)
+```
+
+- **AdGuard Home:** reads DNS rewrites (`/control/rewrite/list`) and, if AdGuard is your DHCP server, dynamic and static leases (`/control/dhcp/status`). The API has no read-only role; Labdex only sends GET requests.
+- **Pi-hole v6:** reads local DNS records (`dns.hosts`), CNAME records and DHCP leases. Labdex logs in with the password, reads, and logs out again, because Pi-hole allows only a few API sessions at once. Pi-hole v5 is not supported.
+
+The same note on plain HTTP applies: the password crosses the network unencrypted with an `http://` URL.
 
 Labdex has no login yet: run it on your LAN or behind your reverse proxy with authentication.
 
