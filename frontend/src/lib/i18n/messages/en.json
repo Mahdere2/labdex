@@ -206,6 +206,13 @@
     "nginx_proxy_manager": "Nginx Proxy Manager",
     "caddy": "Caddy"
   },
+  "login": {
+    "title": "Sign in to Labdex",
+    "password": "Password",
+    "submit": "Sign in",
+    "logout": "Sign out",
+    "proxy_required": "You are not logged in. Open Labdex through your reverse proxy so it can sign you in."
+  },
   "runbook": {
     "title": "Rebuild runbooks",
     "intro": "If a machine dies tomorrow, this is how to rebuild it. Generated from the last scan; only the open tasks are yours.",
