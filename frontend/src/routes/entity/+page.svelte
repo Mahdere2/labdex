@@ -3,7 +3,8 @@
 	import { api, type EntityDetail } from '#lib/api.js';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import KindIcon from '#lib/components/KindIcon.svelte';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { i18n, t } from '#lib/i18n/index.svelte.js';
+	import DiffView from '#lib/components/DiffView.svelte';
 	import {
 		composeError,
 		fieldLabel,
@@ -60,6 +61,11 @@
 		(detail?.attributes.config as Row | undefined)?.env_filtered === false
 	);
 	const label = fieldLabel;
+	const changeColor = {
+		added: 'text-emerald-700 dark:text-emerald-400',
+		removed: 'text-red-700 dark:text-red-400',
+		modified: 'text-amber-700 dark:text-amber-400'
+	};
 </script>
 
 {#if detail}
@@ -187,17 +193,24 @@
 			</section>
 			<section class="card">
 				<h2 class="card-title">{t('entity.history')}</h2>
-				<ul class="space-y-2 text-sm">
+				<ol class="space-y-3 text-sm">
 					{#each detail.changes as c, i (i)}
 						<li>
-							{t('entity.history_entry', {
-								id: c.scan_id,
-								change: t(`change.${c.kind}`),
-								fields: Object.keys(c.diff).join(', ')
-							})}
+							<p>
+								<span class="font-medium {changeColor[c.kind]}">{t(`change.${c.kind}`)}</span>
+								<a href="/changes/?scan={c.scan_id}" class="text-muted hover:underline"
+									>{t('entity.history_scan', {
+										id: c.scan_id,
+										date: new Date(c.scan_started_at).toLocaleString(i18n.locale)
+									})}</a
+								>
+							</p>
+							{#if c.kind === 'modified'}
+								<div class="mt-1"><DiffView diff={c.diff} /></div>
+							{/if}
 						</li>
 					{/each}
-				</ul>
+				</ol>
 			</section>
 		</div>
 	</div>

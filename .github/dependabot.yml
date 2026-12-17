@@ -1,0 +1,43 @@
+# Dependency updates. Minor and patch updates are grouped into one PR per ecosystem and week;
+# major updates come as separate PRs. Security updates are not grouped and arrive right away
+# once "Dependabot security updates" is enabled in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: {interval: weekly, day: monday}
+    labels: [dependencies, backend]
+    commit-message: {prefix: "chore(deps)"}
+    groups:
+      python:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: {interval: weekly, day: monday}
+    labels: [dependencies, ui]
+    commit-message: {prefix: "chore(deps)"}
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    labels: [dependencies]
+    commit-message: {prefix: "chore(deps)"}
+    ignore:
+      # Stay on the LTS / supported line the image was built and tested with.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      - dependency-name: python
+        update-types: [version-update:semver-minor, version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    labels: [dependencies]
+    commit-message: {prefix: "ci(deps)"}
+    groups:
+      actions:
+        update-types: [minor, patch, major]
