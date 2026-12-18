@@ -151,7 +151,10 @@
 		{@render children()}
 	</main>
 	<footer class="mx-auto max-w-6xl px-4 pb-6 text-xs text-subtle sm:px-6">
-		<a href="https://github.com/darknesshyper/labdex" class="hover:text-fg"
+		<a
+			href="https://github.com/darknesshyper/labdex"
+			class="hover:text-fg"
+			aria-label={t('footer.repo', { version: version ?? '' })}
 			>Labdex{version ? ` ${version}` : ''}</a
 		>
 	</footer>

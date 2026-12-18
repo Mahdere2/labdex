@@ -22,10 +22,13 @@ jobs:
               version = tomllib.load(f)["project"]["version"]
           if Version(tag) != Version(version):
               raise SystemExit(f"Tag v{tag} does not match version {version} in backend/pyproject.toml")
+          # The changelog heading uses the pyproject spelling (0.2.0rc1, not 0.2.0-rc.1).
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"VERSION={version}\n")
           PY
       - name: Release notes from CHANGELOG.md
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="$VERSION"
           # The lines between this version's heading and the next "## [" heading.
           awk -v v="$version" '
             /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
