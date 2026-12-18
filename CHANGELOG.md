@@ -26,6 +26,7 @@ First public release. Everything below is new.
 - Rackula layout export of the physical hosts (#44).
 - Your own notes on a container from `labdex.*` labels (#94).
 - "If this goes down": what depends on each host, VM and container (#95).
+- Offline emergency handbook: every runbook in one HTML file (#104).
 
 ### Changes and checks
 - Change view: compare any scan with the one before it; scan schedule set in the UI (#35).

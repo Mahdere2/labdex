@@ -24,6 +24,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.config import ExportConfig, settings
+from app.core.handbook import build_handbook
 from app.core.impact import dependents
 from app.core.network import network_overview
 from app.core.runbook import export_runbooks
@@ -244,10 +245,12 @@ def build_export(session: Session) -> dict[str, str]:
     )
     files["network.md"] = _network_md(network_overview(session, scan), paths) + footer
     if books:
+        files["handbook.html"] = build_handbook(books, scan.id, stamp)
         files["README.md"] = files["README.md"].replace(
             footer,
             "\n\n## Rebuild runbooks\n\n"
             + "\n".join(f"- [{b['host']['name']}]({book_paths[b['host']['id']]})" for b in books)
+            + "\n\nAll runbooks in one file for offline use: [handbook.html](handbook.html)"
             + footer,
             1,
         )
