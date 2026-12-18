@@ -82,7 +82,8 @@
     "proxy": "Reverse proxy",
     "tls": "TLS",
     "dns": "DNS",
-    "dhcp": "DHCP"
+    "dhcp": "DHCP",
+    "docs": "Documentation"
   },
   "field": {
     "reference": "Image",
@@ -161,7 +162,9 @@
     "mac": "MAC address",
     "hostname": "Hostname",
     "static": "Static",
-    "expires": "Expires"
+    "expires": "Expires",
+    "owner": "Owner",
+    "docs": "Docs"
   },
   "kind": {
     "node": "Proxmox nodes",
