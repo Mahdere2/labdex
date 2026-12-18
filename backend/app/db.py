@@ -77,8 +77,12 @@ def _adopt_unversioned(connection: Connection) -> None:
                     ddl += " NOT NULL"
             # SQLite cannot add a NOT NULL column without a default to a table that has
             # rows, so such a column is added nullable and existing rows get NULL.
+            for fk in column.foreign_keys:
+                ddl += f' REFERENCES "{fk.column.table.name}" ("{fk.column.name}")'
             log.warning("Adding missing column %s.%s", table.name, column.name)
             connection.execute(text(ddl))
+        for index in table.indexes:  # indexes of the baseline, also on added columns
+            index.create(connection, checkfirst=True)
 
 
 def init_db() -> None:

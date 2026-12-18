@@ -80,3 +80,17 @@ def test_cli_creates_the_data_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", data_dir)
     command.upgrade(db.alembic_config(), "head")
     assert (data_dir / "labdex.db").exists()
+
+
+def test_adoption_restores_baseline_indexes(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    SQLModel.metadata.create_all(engine)
+    with engine.connect() as conn:
+        names = [i["name"] for i in inspect(conn).get_indexes("entity")]
+    assert names, "the baseline has indexes on entity"
+    with engine.begin() as conn:
+        for name in names:
+            conn.execute(text(f'DROP INDEX "{name}"'))
+    db.set_engine(engine)
+    db.init_db()
+    assert {i["name"] for i in inspect(engine).get_indexes("entity")} == set(names)
