@@ -14,6 +14,12 @@ def _diff(engine):
         return compare_metadata(ctx, SQLModel.metadata)
 
 
+def _head():
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(db.alembic_config()).get_current_head()
+
+
 def _version(engine):
     with engine.connect() as conn:
         return conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
@@ -25,7 +31,7 @@ def test_fresh_database_matches_the_models(tmp_path):
     db.init_db()
     assert _diff(engine) == [], "models changed: add a migration (see CONTRIBUTING)"
     db.init_db()  # running it again is a no-op
-    assert _version(engine) == db.BASELINE
+    assert _version(engine) == _head()
 
 
 def test_database_from_before_migrations_is_adopted(tmp_path):
@@ -41,7 +47,7 @@ def test_database_from_before_migrations_is_adopted(tmp_path):
     insp = inspect(engine)
     assert "runbooksnapshot" in insp.get_table_names()
     assert "errors" in {c["name"] for c in insp.get_columns("scan")}
-    assert _version(engine) == db.BASELINE
+    assert _version(engine) == _head()  # stamped as the baseline, then upgraded
     assert _diff(engine) == []
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM scan")).scalar_one() == 1  # data kept
