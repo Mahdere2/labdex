@@ -1,8 +1,10 @@
 """#55: the schema comes from Alembic migrations, and they match the models."""
 
+import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel
 
 from app import db
@@ -94,3 +96,13 @@ def test_adoption_restores_baseline_indexes(tmp_path):
     db.set_engine(engine)
     db.init_db()
     assert {i["name"] for i in inspect(engine).get_indexes("entity")} == set(names)
+
+
+def test_added_column_keeps_its_unique_rule(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE runbooktask (id INTEGER PRIMARY KEY, host_id INTEGER)"))
+        db._adopt_unversioned(conn)
+        conn.execute(text("INSERT INTO runbooktask (host_id, key) VALUES (1, 'a')"))
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(text("INSERT INTO runbooktask (host_id, key) VALUES (1, 'a')"))

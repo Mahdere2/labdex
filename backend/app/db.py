@@ -6,7 +6,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, MetaData, inspect, text
+from sqlalchemy import Connection, MetaData, UniqueConstraint, inspect, text
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, create_engine
 
@@ -65,6 +65,7 @@ def _adopt_unversioned(connection: Connection) -> None:
     inspector = inspect(connection)
     for table in baseline.sorted_tables:
         present = {c["name"] for c in inspector.get_columns(table.name)}
+        added = {c.name for c in table.columns} - present
         for column in table.columns:
             if column.name in present:
                 continue
@@ -83,6 +84,15 @@ def _adopt_unversioned(connection: Connection) -> None:
             connection.execute(text(ddl))
         for index in table.indexes:  # indexes of the baseline, also on added columns
             index.create(connection, checkfirst=True)
+        # SQLite cannot add a UNIQUE constraint to an existing table; a unique index on the
+        # same columns enforces the same rule.
+        for unique in table.constraints:
+            if isinstance(unique, UniqueConstraint) and added & {c.name for c in unique.columns}:
+                cols = ", ".join(f'"{c.name}"' for c in unique.columns)
+                name = f"uq_{table.name}_" + "_".join(c.name for c in unique.columns)
+                connection.execute(
+                    text(f'CREATE UNIQUE INDEX IF NOT EXISTS "{name}" ON "{table.name}" ({cols})')
+                )
 
 
 def init_db() -> None:
