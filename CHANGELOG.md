@@ -16,6 +16,7 @@ All notable changes to Labdex are listed here. The format follows
 ### Fixed
 - Only one scan runs at a time; "Scan now" during a running scan says so instead of
   starting a second one (#128).
+- Changes page no longer scrolls sideways on a phone when a scan has a long label.
 
 ## [0.1.0] - 2026-12-19
 
