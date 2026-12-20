@@ -154,7 +154,7 @@ def build_network(
                             "address": address,
                             "port": number,
                             "proto": proto,
-                            "by": _ref(e),
+                            "by": {**_ref(e), "process": None},
                             "forwarder": False,
                         }
                     )

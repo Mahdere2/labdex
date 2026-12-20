@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from pydantic import BaseModel, Field
 from sqlmodel import Session, func, select
 
+from app.api import schemas
 from app.config import ConfigError, settings
 from app.core.compose import service_blocks
 from app.core.export import build_export, export_zip, handbook_file
@@ -63,7 +64,7 @@ def search_entities(session: SessionDep, q: str = "", limit: int = 50) -> list[d
     return search(session, latest_scan_id(session), q, max(1, min(limit, 200)))
 
 
-@router.get("/entities/{entity_id}")
+@router.get("/entities/{entity_id}", response_model=schemas.EntityDetail)
 def get_entity(entity_id: EntityId, session: SessionDep) -> dict[str, Any]:
     entity = session.get(Entity, entity_id)
     if not entity:
@@ -198,7 +199,7 @@ def set_schedule(body: ScheduleIn, request: Request, session: SessionDep) -> dic
     return _schedule_out(request, session)
 
 
-@router.get("/sources")
+@router.get("/sources", response_model=list[schemas.SourceStatus])
 def list_sources(session: SessionDep) -> list[dict[str, Any]]:
     """Configured sources with their last result (issue #73). Options are never returned."""
     try:
@@ -208,7 +209,7 @@ def list_sources(session: SessionDep) -> list[dict[str, Any]]:
     return source_status(session, sources)
 
 
-@router.post("/sources/{name}/test")
+@router.post("/sources/{name}/test", response_model=schemas.SourceTest)
 def test_one_source(name: str) -> dict[str, Any]:
     """Run one source's collector now, without storing anything."""
     try:
@@ -246,7 +247,11 @@ def storage(session: SessionDep) -> dict[str, Any]:
     return {**info, "keep_days": settings.keep_scans_days}
 
 
-@router.get("/export/rackula.zip")
+@router.get(
+    "/export/rackula.zip",
+    response_class=Response,
+    responses={200: {"content": {"application/zip": {}}}},
+)
 def download_rackula(session: SessionDep, height: int | None = None) -> Response:
     """Physical hosts as a Rackula layout to open there (issue #15).
 
@@ -269,7 +274,11 @@ def download_rackula(session: SessionDep, height: int | None = None) -> Response
     )
 
 
-@router.get("/export/handbook.html")
+@router.get(
+    "/export/handbook.html",
+    response_class=Response,
+    responses={200: {"content": {"text/html": {}}}},
+)
 def download_handbook(session: SessionDep) -> Response:
     """Every rebuild runbook in one self-contained HTML file for offline use (issue #97)."""
     html = handbook_file(session)
@@ -282,7 +291,9 @@ def download_handbook(session: SessionDep) -> Response:
     )
 
 
-@router.get("/export.zip")
+@router.get(
+    "/export.zip", response_class=Response, responses={200: {"content": {"application/zip": {}}}}
+)
 def download_export(session: SessionDep) -> Response:
     """Markdown pages of the latest scan as a ZIP (issue #8)."""
     files = build_export(session)
@@ -330,7 +341,7 @@ def _runbook(session: Session, host_id: int) -> dict[str, Any]:
     return build_runbook(inv, host, stored_tasks(session, host_id))
 
 
-@router.get("/runbooks")
+@router.get("/runbooks", response_model=list[schemas.RunbookSummary])
 def list_runbooks(session: SessionDep) -> list[dict[str, Any]]:
     inv = Inventory(session)
     result = []
@@ -346,7 +357,7 @@ def list_runbooks(session: SessionDep) -> list[dict[str, Any]]:
     return result
 
 
-@router.get("/runbooks/{host_id}")
+@router.get("/runbooks/{host_id}", response_model=schemas.Runbook)
 def get_runbook(host_id: EntityId, session: SessionDep) -> dict[str, Any]:
     return _runbook(session, host_id)
 
@@ -357,7 +368,7 @@ class TaskIn(BaseModel):
     done: bool = False
 
 
-@router.put("/runbooks/{host_id}/tasks")
+@router.put("/runbooks/{host_id}/tasks", response_model=schemas.Runbook)
 def save_task(host_id: EntityId, body: TaskIn, session: SessionDep) -> dict[str, Any]:
     """Tick a task, or add one of your own (no key, with text)."""
     book = _runbook(session, host_id)
@@ -385,7 +396,7 @@ def save_task(host_id: EntityId, body: TaskIn, session: SessionDep) -> dict[str,
     return _runbook(session, host_id)
 
 
-@router.delete("/runbooks/{host_id}/tasks")
+@router.delete("/runbooks/{host_id}/tasks", response_model=schemas.Runbook)
 def delete_task(
     host_id: EntityId, key: Annotated[str, Query(max_length=500)], session: SessionDep
 ) -> dict[str, Any]:
@@ -401,7 +412,7 @@ def delete_task(
     return _runbook(session, host_id)
 
 
-@router.get("/network")
+@router.get("/network", response_model=schemas.NetworkInfo)
 def network(session: SessionDep) -> dict[str, Any]:
     return network_overview(session)
 
