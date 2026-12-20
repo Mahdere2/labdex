@@ -18,6 +18,11 @@ All notable changes to Labdex are listed here. The format follows
   starting a second one (#128).
 - Changes page no longer scrolls sideways on a phone when a scan has a long label.
 
+### Changed
+- The result of each source is stored per scan (status, error, number of items, duration);
+  the database is migrated on startup. Source names containing ": " no longer confuse
+  which runbooks count as complete (#131).
+
 ## [0.1.0] - 2026-12-19
 
 First public release. Everything below is new.
