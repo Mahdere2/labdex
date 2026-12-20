@@ -16,6 +16,8 @@ All notable changes to Labdex are listed here. The format follows
 ### Fixed
 - Only one scan runs at a time; "Scan now" during a running scan says so instead of
   starting a second one (#128).
+- The last complete runbook of each host is kept after every scan, not only when the
+  export runs or is downloaded; downloads no longer change it (#129).
 - Changes page no longer scrolls sideways on a phone when a scan has a long label.
 
 ### Changed

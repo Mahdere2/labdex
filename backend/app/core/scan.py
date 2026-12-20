@@ -13,6 +13,7 @@ from app.config import SourceConfig
 from app.core.diff import attributes_hash, diff_attributes
 from app.core.masking import mask_url_credentials
 from app.core.matcher import GlobalKey, match
+from app.core.runbook import refresh_runbook_snapshots
 from app.models import Change, Entity, EntitySnapshot, Relation, Scan, ScanSource, now
 
 log = logging.getLogger(__name__)
@@ -193,5 +194,7 @@ def run_scan(session: Session, sources: list[SourceConfig]) -> Scan:
     scan.status = "ok" if not scan.errors else ("partial" if collected else "failed")
     session.add(scan)
     session.commit()
+    # The runbooks to fall back to change with each scan, not with each download (#129).
+    refresh_runbook_snapshots(session)
     session.refresh(scan)
     return scan
