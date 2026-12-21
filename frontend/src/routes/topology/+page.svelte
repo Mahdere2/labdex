@@ -69,22 +69,25 @@
 </script>
 
 <h1 class="mb-4 text-2xl font-semibold tracking-tight">{t('topology.title')}</h1>
-{#if topology.error}<div class="mb-4"><LoadError error={topology.error} /></div>{/if}
-{#if kinds.length}
-	<ul class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t('topology.legend')}>
-		{#each kinds as kind (kind)}
-			<li class="flex items-center gap-1.5"><KindIcon {kind} size={12} />{kindLabel(kind)}</li>
-		{/each}
-	</ul>
+{#if topology.error}
+	<LoadError error={topology.error} />
+{:else}
+	{#if kinds.length}
+		<ul class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t('topology.legend')}>
+			{#each kinds as kind (kind)}
+				<li class="flex items-center gap-1.5"><KindIcon {kind} size={12} />{kindLabel(kind)}</li>
+			{/each}
+		</ul>
+	{/if}
+	<div class="h-[75vh] overflow-hidden rounded-card border border-line bg-surface">
+		<SvelteFlow
+			bind:nodes
+			bind:edges
+			fitView
+			onnodeclick={({ node }) => goto(`/entity/?id=${node.id}`)}
+		>
+			<Background />
+			<Controls />
+		</SvelteFlow>
+	</div>
 {/if}
-<div class="h-[75vh] overflow-hidden rounded-card border border-line bg-surface">
-	<SvelteFlow
-		bind:nodes
-		bind:edges
-		fitView
-		onnodeclick={({ node }) => goto(`/entity/?id=${node.id}`)}
-	>
-		<Background />
-		<Controls />
-	</SvelteFlow>
-</div>

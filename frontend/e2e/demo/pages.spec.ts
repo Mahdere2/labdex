@@ -82,7 +82,7 @@ test.describe('every page', () => {
 			['/topology/', '**/api/topology'],
 			['/network/', '**/api/network'],
 			['/security/', '**/api/security'],
-			['/changes/', '**/api/scans']
+			['/changes/', '**/api/scans**']
 		];
 		for (const [path, url] of failing) {
 			await page.route(url, (route) => route.abort());

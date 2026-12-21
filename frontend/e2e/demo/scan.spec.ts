@@ -35,6 +35,33 @@ test.describe('sources, scans and changes', () => {
 		await expect(page.getByRole('link', { name: 'pve1' })).toBeVisible();
 	});
 
+	test('any two scans can be compared', async ({ page }) => {
+		await page.goto('/changes/');
+		const base = page.getByRole('combobox', { name: 'Compared with' });
+		const picker = page.getByRole('combobox', { name: 'Scan', exact: true });
+		await expect(picker).toBeVisible();
+		const before = await picker.locator('option').count();
+		await page.getByRole('button', { name: 'Scan now' }).click();
+		await expect(picker.locator('option')).toHaveCount(before + 1);
+		// Back to its label only when the scan is done and the address is reset.
+		await expect(page.getByRole('button', { name: 'Scan now' })).toBeEnabled();
+		await expect(base).toHaveValue('0');
+
+		await base.selectOption('1');
+		await expect(page).toHaveURL(/\?from=1$/);
+		await expect(page.getByText(/^0 differences between scan 1 and scan \d+/)).toBeVisible();
+
+		await page.reload();
+		await expect(base).toHaveValue('1');
+		await base.selectOption('The scan before');
+		await expect(page).not.toHaveURL(/from=/);
+
+		await page.route('**/api/changes?from=*', (route) => route.abort());
+		await base.selectOption('1');
+		await expect(page.getByRole('alert')).toBeVisible();
+		await expect(page.getByText(/differences between/)).toBeHidden();
+	});
+
 	test('changed, new and removed files show their lines', async ({ page }) => {
 		// The demo homelab never changes between scans, so the answer is made up here.
 		const entity = { id: 1, kind: 'compose_project', name: 'media' };
