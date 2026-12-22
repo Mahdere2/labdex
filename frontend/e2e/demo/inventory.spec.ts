@@ -80,15 +80,34 @@ test.describe('inventory and entity pages', () => {
 		const draft = 'Check the photo library after the move.';
 		await note.fill(draft);
 
-		await page.route('**/api/entities/*/note', (route) => route.abort(), { times: 1 });
-		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		const endpoint = '**/api/entities/*/note';
+		const save = page.getByRole('button', { name: 'Save', exact: true });
 		const alert = page.getByRole('alert');
+		await page.route(endpoint, (route) => route.abort(), { times: 1 });
+		await save.click();
 		await expect(alert).toContainText('Could not save the note');
 		await expect(note).toHaveValue(draft);
 
-		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		// Hold the retry open to check that a second failure gets a fresh alert.
+		let failRetry!: () => void;
+		const retry = new Promise<void>((resolve) => (failRetry = resolve));
+		await page.route(endpoint, (route) => retry.then(() => route.abort()), { times: 1 });
+		await save.click();
+		try {
+			await expect(save).toBeDisabled();
+			await expect(alert).toHaveCount(0);
+			await expect(note).toBeEditable();
+		} finally {
+			failRetry();
+		}
+		await expect(alert).toContainText('Could not save the note');
+		await expect(note).toHaveAccessibleDescription(/Could not save the note/);
+		await expect(note).toHaveValue(draft);
+
+		await save.click();
 		await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
 		await expect(alert).toHaveCount(0);
+		await expect(note).toHaveAccessibleDescription('');
 		await page.reload();
 		await expect(note).toHaveValue(draft);
 	});
