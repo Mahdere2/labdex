@@ -54,6 +54,7 @@
     "notes": "Notes",
     "save": "Save",
     "saved": "Saved",
+    "save_error": "Could not save the note. Your text is still here. Try again.",
     "history": "History",
     "history_scan": "Scan {id} · {date}",
     "show_more": "Show all {count} lines",
