@@ -101,6 +101,7 @@
 			bind:nodes
 			bind:edges
 			fitView
+			edgesFocusable={false}
 			ariaLabelConfig={{ 'node.a11yDescription.default': t('topology.keyboard') }}
 			onkeydowncapture={openOnEnter}
 			onnodeclick={({ node }) => goto(`/entity/?id=${node.id}`)}
