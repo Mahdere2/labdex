@@ -54,6 +54,7 @@
     "notes": "Eigene Notizen",
     "save": "Speichern",
     "saved": "Gespeichert",
+    "save_error": "Die Notiz konnte nicht gespeichert werden. Dein Text ist noch da. Versuche es erneut.",
     "history": "Verlauf",
     "history_scan": "Scan {id} · {date}",
     "show_more": "Alle {count} Zeilen anzeigen",
