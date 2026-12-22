@@ -46,6 +46,9 @@
 				id: String(n.id),
 				position: { x: p.x - 85, y: p.y - 22 },
 				data: { label: n.name },
+				ariaRole: 'link',
+				// Let assistive technology announce the link role instead of Flow's "node".
+				domAttributes: { 'aria-roledescription': undefined },
 				style: `border: 1px solid var(--color-line-strong); border-left: 4px solid ${kindStyle(n.kind).color}; border-radius: 8px; width: 170px; background: var(--color-surface); color: var(--color-fg); font-size: 12px;`
 			};
 		});
@@ -59,13 +62,27 @@
 		}));
 	});
 
-	// Keep the "Route" labels in the chosen language when it changes on this page.
+	// Translate labels without re-running the layout and moving dragged nodes.
 	$effect(() => {
 		const label = t('topology.route');
+		const names = new Map(
+			topology.data?.nodes.map((n) => [String(n.id), `${n.name}, ${kindLabel(n.kind)}`])
+		);
 		untrack(() => {
+			nodes = nodes.map((n) => ({ ...n, ariaLabel: names.get(n.id) }));
 			edges = edges.map((e) => (e.data?.route ? { ...e, label } : e));
 		});
 	});
+
+	function openOnEnter(event: KeyboardEvent) {
+		const target = event.target;
+		if (event.key !== 'Enter' || event.repeat || event.isComposing) return;
+		if (!(target instanceof HTMLElement) || !target.matches('.svelte-flow__node')) return;
+		// Svelte Flow normally uses Enter to select. Only override it on the node itself.
+		event.preventDefault();
+		event.stopPropagation();
+		target.click();
+	}
 </script>
 
 <h1 class="mb-4 text-2xl font-semibold tracking-tight">{t('topology.title')}</h1>
@@ -79,11 +96,13 @@
 			{/each}
 		</ul>
 	{/if}
-	<div class="h-[75vh] overflow-hidden rounded-card border border-line bg-surface">
+	<div class="topology h-[75vh] overflow-hidden rounded-card border border-line bg-surface">
 		<SvelteFlow
 			bind:nodes
 			bind:edges
 			fitView
+			ariaLabelConfig={{ 'node.a11yDescription.default': t('topology.keyboard') }}
+			onkeydowncapture={openOnEnter}
 			onnodeclick={({ node }) => goto(`/entity/?id=${node.id}`)}
 		>
 			<Background />
@@ -91,3 +110,10 @@
 		</SvelteFlow>
 	</div>
 {/if}
+
+<style>
+	.topology :global(.svelte-flow__node:focus-visible) {
+		outline: 3px solid var(--color-accent);
+		outline-offset: 3px;
+	}
+</style>
