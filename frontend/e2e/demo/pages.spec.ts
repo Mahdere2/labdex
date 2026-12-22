@@ -51,6 +51,20 @@ test.describe('every page', () => {
 		await expect(page.getByRole('heading', { name: 'pve1', level: 1 })).toBeVisible();
 	});
 
+	test('Enter opens the focused topology entry', async ({ page }) => {
+		await page.goto('/topology/');
+		const node = page.getByRole('link', { name: 'pve1, Proxmox nodes' });
+		await node.focus();
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Tab');
+		await expect(node).toBeFocused();
+		await expect(node).not.toHaveAttribute('aria-roledescription');
+		await expect(node).toHaveAccessibleDescription(/Enter to open/);
+		await expect(node).toHaveCSS('outline-style', 'solid');
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('heading', { name: 'pve1', level: 1 })).toBeVisible();
+	});
+
 	test('network and security show findings from the demo data', async ({ page }) => {
 		await page.goto('/network/');
 		await expect(page.getByRole('heading', { name: 'IP addresses' })).toBeVisible();
