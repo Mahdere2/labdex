@@ -54,8 +54,8 @@ test.describe('every page', () => {
 	test('Enter opens the focused topology entry', async ({ page }) => {
 		await page.goto('/topology/');
 		const node = page.getByRole('link', { name: 'pve1, Proxmox nodes' });
-		await node.focus();
-		await page.keyboard.press('Shift+Tab');
+		await expect(node).toBeVisible();
+		await page.getByRole('button', { name: /^Theme:/ }).focus();
 		await page.keyboard.press('Tab');
 		await expect(node).toBeFocused();
 		await expect(node).not.toHaveAttribute('aria-roledescription');
