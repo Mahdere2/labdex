@@ -57,6 +57,26 @@ test.describe('inventory and entity pages', () => {
 		);
 	});
 
+	test('a failed note save keeps the draft and a successful retry clears the alert', async ({ page }) => {
+		await page.goto('/');
+		await page.getByRole('link', { name: /^immich-server/ }).click();
+		const note = page.getByRole('textbox', { name: 'Notes' });
+		const draft = 'Check the photo library after the move.';
+		await note.fill(draft);
+
+		await page.route('**/api/entities/*/note', (route) => route.abort(), { times: 1 });
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		const alert = page.getByRole('alert');
+		await expect(alert).toContainText('Could not save the note');
+		await expect(note).toHaveValue(draft);
+
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+		await expect(alert).toHaveCount(0);
+		await page.reload();
+		await expect(note).toHaveValue(draft);
+	});
+
 	test('a host links to its rebuild runbook', async ({ page }) => {
 		await page.goto('/');
 		// docker-01 exists as VM, Docker host and DHCP lease; the VM is the one with a runbook.
