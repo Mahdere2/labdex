@@ -4,7 +4,7 @@ test.describe('inventory and entity pages', () => {
 	test('lists the demo homelab grouped by kind', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.getByRole('heading', { name: 'Inventory', level: 1 })).toBeVisible();
-		await expect(page.getByText('24 items')).toBeVisible();
+		await expect(page.getByText('25 items')).toBeVisible();
 		for (const name of ['pve1', 'immich-server', 'photos.home.example', 'AdGuardHome']) {
 			await expect(page.getByRole('link', { name: new RegExp(`^${name}\\b`) }).first()).toBeVisible();
 		}
@@ -33,6 +33,22 @@ test.describe('inventory and entity pages', () => {
 			'aria-current',
 			'page'
 		);
+	});
+
+	test('a Proxmox node shows its storage and network', async ({ page }) => {
+		await page.goto('/');
+		await page.getByRole('link', { name: /^pve1/ }).first().click();
+		await expect(page.getByRole('heading', { name: 'Storage', exact: true })).toBeVisible();
+		await expect(page.getByRole('cell', { name: 'local-lvm' })).toBeVisible();
+		await expect(page.getByRole('cell', { name: 'ONLINE' })).toBeVisible();
+		await expect(page.getByRole('cell', { name: 'vmbr0.20' })).toBeVisible();
+	});
+
+	test('a domain says when its upstream matches nothing', async ({ page }) => {
+		await page.goto('/');
+		await page.getByRole('link', { name: 'nas.home.example' }).click();
+		const upstream = page.getByRole('row').filter({ hasText: '10.0.10.60' });
+		await expect(upstream.first()).toContainText('not found');
 	});
 
 	test('never shows a secret: environment values stay masked', async ({ page }) => {

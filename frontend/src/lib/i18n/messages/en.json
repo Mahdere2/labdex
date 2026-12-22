@@ -96,7 +96,12 @@
     "tls": "TLS",
     "dns": "DNS",
     "dhcp": "DHCP",
-    "docs": "Documentation"
+    "docs": "Documentation",
+    "node_storage": "Storage",
+    "node_network": "Network",
+    "filters": "Filters",
+    "dns_settings": "DNS settings",
+    "dns_clients": "DNS clients"
   },
   "field": {
     "reference": "Image",
@@ -177,7 +182,53 @@
     "static": "Static",
     "expires": "Expires",
     "owner": "Owner",
-    "docs": "Docs"
+    "docs": "Docs",
+    "locations": "Storage locations",
+    "bridges": "Bridges",
+    "storages": "Storages",
+    "zfs_pools": "ZFS pools",
+    "disks": "Disks",
+    "interfaces": "Interfaces",
+    "unreadable": "Not readable",
+    "location": "Location",
+    "content": "Content",
+    "shared": "Shared",
+    "used_gb": "Used (GB)",
+    "total_gb": "Total (GB)",
+    "size_gb": "Size (GB)",
+    "device": "Device",
+    "model": "Model",
+    "serial": "Serial number",
+    "used_for": "Used for",
+    "addresses": "Addresses",
+    "gateway": "Gateway",
+    "vlan": "VLAN",
+    "vlan_aware": "VLAN aware",
+    "bond_mode": "Bond mode",
+    "comment": "Comment",
+    "kind": "Type",
+    "attached_to": "Attached to",
+    "product": "Product",
+    "block_lists": "Blocklists",
+    "allow_lists": "Allowlists",
+    "custom_rules": "Custom rules",
+    "rules_count": "Rules",
+    "updated_on": "Last updated",
+    "domains": "Allowed and denied domains",
+    "groups": "Groups",
+    "action": "Action",
+    "clients": "Clients",
+    "ids": "Addresses and IDs",
+    "own_settings": "Own settings",
+    "filtering": "Filtering",
+    "parental": "Parental control",
+    "safe_browsing": "Safe browsing",
+    "own_blocked_services": "Own blocked services",
+    "blocked_services": "Blocked services",
+    "tags": "Tags",
+    "dns_settings": "DNS settings",
+    "key": "Setting",
+    "value": "Value"
   },
   "kind": {
     "node": "Proxmox nodes",
@@ -190,7 +241,8 @@
     "compose_project": "Compose projects",
     "linux_host": "Linux hosts",
     "dns_record": "DNS records",
-    "dhcp_lease": "DHCP leases"
+    "dhcp_lease": "DHCP leases",
+    "dns_server": "DNS servers"
   },
   "relation": {
     "runs_on": {
@@ -309,7 +361,13 @@
     "guest_backups_unknown": "Labdex could not read the backup jobs from Proxmox (the token needs Sys.Audit).",
     "not_found": "Runbook not found",
     "not_found_text": "There is no runbook for this entry. Runbooks exist for hosts, VMs and LXCs in the latest scan.",
-    "to_list": "All runbooks"
+    "to_list": "All runbooks",
+    "needs_unreadable": "Labdex could not read this from the node: {parts}",
+    "guest_needs_storage": "Storage it needs on the node",
+    "guest_needs_bridges": "Bridges it needs on the node",
+    "dns_title": "Restore DNS server {name}",
+    "dns_intro": "Enter these again in {product}:",
+    "dns_unreadable": "Labdex could not read: {parts}"
   },
   "security": {
     "title": "Security hints",
@@ -380,11 +438,11 @@
       "sources": {
         "title": "Supported sources",
         "items": {
-          "0": "Proxmox VE: an API token with the PVEAuditor role. VM addresses come from the QEMU guest agent.",
+          "0": "Proxmox VE: an API token with the PVEAuditor role. VM addresses come from the QEMU guest agent. A node also shows its storages, ZFS pools, disks, bridges and VLANs.",
           "1": "Docker: the Docker API through a read-only socket proxy. Compose files are read if you mount them.",
           "2": "Linux hosts: SSH with a key. Labdex reads running systemd services and their unit files, listening ports and manually installed packages.",
           "3": "Reverse proxies: Traefik, Nginx Proxy Manager and Caddy, through their APIs.",
-          "4": "DNS and DHCP: AdGuard Home and Pi-hole, for local DNS records and leases."
+          "4": "DNS and DHCP: AdGuard Home and Pi-hole, for local DNS records and leases, blocklists, own rules and upstream servers."
         }
       },
       "secrets": {
