@@ -7,6 +7,9 @@ All notable changes to Labdex are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Proxmox nodes show their storages, ZFS pools, disks, bridges and VLANs, and the runbook of a VM or LXC lists the storages and bridges it needs on the node (#89).
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
