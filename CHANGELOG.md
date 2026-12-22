@@ -7,6 +7,9 @@ All notable changes to Labdex are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- When a note fails to save, the editor keeps the text and shows an error until the next successful save (#176).
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
