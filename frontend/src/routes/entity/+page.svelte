@@ -26,15 +26,32 @@
 	const detail = $derived(entity.data);
 	let note = $state('');
 	let saved = $state(false);
+	let saveFailed = $state(false);
+	let saving = $state(false);
 
 	$effect(() => {
 		note = detail?.note ?? '';
+		saved = false;
+		saveFailed = false;
+		saving = false;
 	});
 
 	async function save() {
-		await api.saveNote(id, note);
-		saved = true;
-		setTimeout(() => (saved = false), 1500);
+		const entry = detail;
+		saving = true;
+		try {
+			await api.saveNote(id, note);
+			if (entry !== detail) return;
+			saveFailed = false;
+			saved = true;
+			setTimeout(() => (saved = false), 1500);
+		} catch {
+			if (entry !== detail) return;
+			saved = false;
+			saveFailed = true;
+		} finally {
+			if (entry === detail) saving = false;
+		}
 	}
 
 	const isObject = (v: unknown): v is Row =>
@@ -258,9 +275,14 @@
 					rows="8"
 					class="input w-full p-2 font-mono"
 				></textarea>
-				<button onclick={save} class="btn btn-primary mt-2"
+				<button onclick={save} disabled={saving} class="btn btn-primary mt-2"
 					>{saved ? t('entity.saved') : t('entity.save')}</button
 				>
+				{#if saveFailed}
+					<p class="mt-2 text-sm text-red-700 dark:text-red-400" role="alert">
+						{t('entity.save_error')}
+					</p>
+				{/if}
 			</section>
 			<section class="card">
 				<h2 class="card-title">{t('entity.history')}</h2>
