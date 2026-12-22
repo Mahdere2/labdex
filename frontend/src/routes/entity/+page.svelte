@@ -38,17 +38,16 @@
 
 	async function save() {
 		const entry = detail;
+		saved = false;
+		saveFailed = false;
 		saving = true;
 		try {
 			await api.saveNote(id, note);
 			if (entry !== detail) return;
-			saveFailed = false;
 			saved = true;
 			setTimeout(() => (saved = false), 1500);
 		} catch {
-			if (entry !== detail) return;
-			saved = false;
-			saveFailed = true;
+			if (entry === detail) saveFailed = true;
 		} finally {
 			if (entry === detail) saving = false;
 		}
@@ -278,6 +277,7 @@
 				<h2 class="card-title" id="notes-title">{t('entity.notes')}</h2>
 				<textarea
 					aria-labelledby="notes-title"
+					aria-describedby={saveFailed ? 'note-save-error' : undefined}
 					bind:value={note}
 					rows="8"
 					class="input w-full p-2 font-mono"
@@ -286,7 +286,7 @@
 					>{saved ? t('entity.saved') : t('entity.save')}</button
 				>
 				{#if saveFailed}
-					<p class="mt-2 text-sm text-red-700 dark:text-red-400" role="alert">
+					<p id="note-save-error" class="mt-2 text-sm text-red-700 dark:text-red-400" role="alert">
 						{t('entity.save_error')}
 					</p>
 				{/if}
